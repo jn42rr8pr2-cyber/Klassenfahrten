@@ -1,0 +1,147 @@
+// Klassenfahrten – Schülerdaten aus CSV/Excel-Zeilen (Array von Arrays) übernehmen.
+(function (root) {
+  // CSV-Text → Zeilen. Trennzeichen ; , oder Tab wird erkannt, Anführungszeichen werden beachtet.
+  function parseCsv(text) {
+    text = String(text || '').replace(/^﻿/, '');
+    const erste = text.split(/\r?\n/).find((z) => z.trim()) || '';
+    const zaehle = (c) => erste.split(c).length - 1;
+    const trenner = ['\t', ';', ','].sort((a, b) => zaehle(b) - zaehle(a))[0];
+    const zeilen = []; let zeile = [], feld = '', inQ = false;
+    for (let i = 0; i < text.length; i++) {
+      const c = text[i];
+      if (inQ) {
+        if (c === '"') { if (text[i + 1] === '"') { feld += '"'; i++; } else inQ = false; }
+        else feld += c;
+      } else if (c === '"' && !feld) inQ = true;
+      else if (c === trenner) { zeile.push(feld); feld = ''; }
+      else if (c === '\n' || c === '\r') {
+        if (c === '\r' && text[i + 1] === '\n') i++;
+        zeile.push(feld); zeilen.push(zeile); zeile = []; feld = '';
+      } else feld += c;
+    }
+    if (feld || zeile.length) { zeile.push(feld); zeilen.push(zeile); }
+    return zeilen.filter((z) => z.some((f) => String(f).trim()));
+  }
+
+  // Bytes → Text: UTF-8, sonst Windows-1252 (Excel-CSV unter Windows).
+  function dekodiere(bytes) {
+    try { return new TextDecoder('utf-8', { fatal: true }).decode(bytes); }
+    catch (e) { return new TextDecoder('windows-1252').decode(bytes); }
+  }
+
+  const norm = (s) => String(s || '').toLowerCase().replace(/ä/g, 'ae').replace(/ö/g, 'oe').replace(/ü/g, 'ue').replace(/ß/g, 'ss').replace(/[^a-z0-9]/g, '');
+
+  // Feld → erkannte Spaltenüberschriften (normalisiert)
+  const FELDER = {
+    name: { label: 'Name (Nachname, Vorname)', alias: ['name', 'schueler', 'schuelerin', 'schuelername', 'vollername'] },
+    nachname: { label: 'Nachname', alias: ['nachname', 'familienname', 'zuname', 'lastname', 'surname'] },
+    vorname: { label: 'Vorname', alias: ['vorname', 'rufname', 'firstname', 'givenname'] },
+    klasse: { label: 'Klasse', alias: ['klasse', 'klassen', 'lerngruppe', 'kurs', 'class'] },
+    geburtsdatum: { label: 'Geburtsdatum', alias: ['geburtsdatum', 'geburtstag', 'gebdatum', 'geboren', 'gebam', 'birthdate', 'dateofbirth'] },
+    geschlecht: { label: 'Geschlecht', alias: ['geschlecht', 'gender', 'mw', 'mwd'] },
+    sportart: { label: 'Ski/Snowboard', alias: ['sportart', 'skisnowboard', 'ski', 'snowboard', 'skioderboard', 'geraet'] },
+    koennen: { label: 'Fahrkönnen', alias: ['koennen', 'fahrkoennen', 'koennensstufe', 'niveau', 'level', 'erfahrung', 'skikoennen'] },
+    groesse: { label: 'Körpergröße (cm)', alias: ['groesse', 'koerpergroesse', 'groessecm', 'koerpergroessecm', 'height'] },
+    gewicht: { label: 'Gewicht (kg)', alias: ['gewicht', 'gewichtkg', 'koerpergewicht', 'weight'] },
+    schuhgroesse: { label: 'Schuhgröße', alias: ['schuhgroesse', 'schuh', 'schuhe', 'schuhgroesseeu', 'shoesize'] },
+    kopfumfang: { label: 'Kopfumfang (cm)', alias: ['kopfumfang', 'kopfumfangcm', 'helmgroesse', 'helm'] }
+  };
+
+  function erkenneSpalten(kopf) {
+    const map = {};
+    kopf.forEach((h, i) => {
+      const n = norm(h);
+      for (const [feld, def] of Object.entries(FELDER)) {
+        if (map[feld] === undefined && def.alias.includes(n)) { map[feld] = i; return; }
+      }
+    });
+    // „Name“ nicht nutzen, wenn es getrennte Spalten gibt
+    if (map.nachname !== undefined && map.vorname !== undefined) delete map.name;
+    return map;
+  }
+
+  // Kopfzeile = erste Zeile, in der Namen erkannt werden (Schulportal-Exporte haben oft Titelzeilen)
+  function findeKopf(zeilen) {
+    for (let i = 0; i < Math.min(zeilen.length, 15); i++) {
+      const m = erkenneSpalten(zeilen[i]);
+      if (m.name !== undefined || (m.nachname !== undefined && m.vorname !== undefined)) return i;
+    }
+    return -1;
+  }
+
+  // Datum → ISO (JJJJ-MM-TT). Akzeptiert TT.MM.JJJJ, TT.MM.JJ, JJJJ-MM-TT, M/D/YY (Excel-Text) und Excel-Seriennummern.
+  function datumIso(v) {
+    const s = String(v ?? '').trim();
+    if (!s) return '';
+    let m;
+    if ((m = s.match(/^(\d{4})-(\d{1,2})-(\d{1,2})/))) return `${m[1]}-${m[2].padStart(2, '0')}-${m[3].padStart(2, '0')}`;
+    if ((m = s.match(/^(\d{1,2})\.(\d{1,2})\.(\d{2,4})$/))) {
+      let y = Number(m[3]); if (y < 100) y += y > 30 ? 1900 : 2000;
+      return `${y}-${m[2].padStart(2, '0')}-${m[1].padStart(2, '0')}`;
+    }
+    if ((m = s.match(/^(\d{1,2})\/(\d{1,2})\/(\d{2,4})$/))) {
+      let y = Number(m[3]); if (y < 100) y += y > 30 ? 1900 : 2000;
+      return `${y}-${m[1].padStart(2, '0')}-${m[2].padStart(2, '0')}`;
+    }
+    if (/^\d{4,5}$/.test(s)) { // Excel-Seriennummer
+      const d = new Date(Date.UTC(1899, 11, 30) + Number(s) * 86400000);
+      return d.toISOString().slice(0, 10);
+    }
+    return '';
+  }
+
+  const zahl = (v) => { const s = String(v ?? '').replace(',', '.').replace(/[^0-9.]/g, ''); return s ? String(Number(s)) : ''; };
+  function geschlecht(v) {
+    const n = norm(v);
+    if (/^(m|maennlich|male|junge|j)$/.test(n)) return 'm';
+    if (/^(w|weiblich|female|f|maedchen)$/.test(n)) return 'w';
+    if (/^(d|divers|x)$/.test(n)) return 'd';
+    return '';
+  }
+  function sportart(v) {
+    const n = norm(v);
+    if (n.includes('snow') || n === 'board') return 'Snowboard';
+    if (n.includes('ski')) return 'Ski';
+    return '';
+  }
+
+  // Zeilen → Schülerobjekte (ohne id). Gibt { schueler, fehler, spalten } zurück.
+  function zeilenZuSchuelern(zeilen) {
+    const k = findeKopf(zeilen);
+    if (k < 0) return { schueler: [], fehler: 'Keine Spalte „Name“ bzw. „Nachname“ und „Vorname“ gefunden.', spalten: {} };
+    const sp = erkenneSpalten(zeilen[k]);
+    const g = (z, f) => (sp[f] === undefined ? '' : String(z[sp[f]] ?? '').trim());
+    const schueler = [];
+    for (const z of zeilen.slice(k + 1)) {
+      let nachname = g(z, 'nachname'), vorname = g(z, 'vorname');
+      if (sp.name !== undefined) {
+        const voll = g(z, 'name');
+        const ruf = (voll.match(/\(([^)]*)\)$/) || [])[1];
+        const ohneRuf = voll.replace(/\s*\([^)]*\)$/, '');
+        if (ohneRuf.includes(',')) { [nachname, vorname] = ohneRuf.split(',').map((t) => t.trim()); }
+        else { const t = ohneRuf.split(/\s+/); vorname = t.slice(0, -1).join(' '); nachname = t.slice(-1)[0] || ''; }
+        if (ruf) vorname = ruf;
+      }
+      if (!nachname && !vorname) continue;
+      schueler.push({
+        nachname, vorname,
+        klasse: g(z, 'klasse'),
+        geburtsdatum: datumIso(g(z, 'geburtsdatum')),
+        geschlecht: geschlecht(g(z, 'geschlecht')),
+        sportart: sportart(g(z, 'sportart')),
+        koennen: g(z, 'koennen'),
+        groesse: zahl(g(z, 'groesse')),
+        gewicht: zahl(g(z, 'gewicht')),
+        schuhgroesse: zahl(g(z, 'schuhgroesse')),
+        kopfumfang: zahl(g(z, 'kopfumfang'))
+      });
+    }
+    const spalten = Object.fromEntries(Object.entries(sp).map(([f, i]) => [f, zeilen[k][i]]));
+    return { schueler, fehler: schueler.length ? '' : 'Keine Schülerzeilen gefunden.', spalten };
+  }
+
+  const schluessel = (s) => `${norm(s.nachname)}|${norm(s.vorname)}|${s.geburtsdatum || ''}`;
+
+  const api = { parseCsv, dekodiere, erkenneSpalten, findeKopf, zeilenZuSchuelern, datumIso, schluessel, FELDER, norm };
+  if (typeof module !== 'undefined' && module.exports) module.exports = api; else root.KfImport = api;
+})(typeof window !== 'undefined' ? window : globalThis);

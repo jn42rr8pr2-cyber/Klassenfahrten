@@ -1,0 +1,118 @@
+// Klassenfahrten – HTML für die PDF-Exporte (wird im Hauptprozess ohne JavaScript gedruckt).
+(function (root) {
+  const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  const dat = (iso) => (iso ? iso.split('-').reverse().join('.') : '');
+  const heute = () => { const d = new Date(); return `${String(d.getDate()).padStart(2, '0')}.${String(d.getMonth() + 1).padStart(2, '0')}.${d.getFullYear()}`; };
+  const zeitraum = (f) => (f.von || f.bis ? `${dat(f.von)} – ${dat(f.bis)}` : '');
+  const sortiert = (liste) => [...liste].sort((a, b) => (a.nachname || '').localeCompare(b.nachname || '', 'de') || (a.vorname || '').localeCompare(b.vorname || '', 'de'));
+  const GESCHLECHT = { m: 'm', w: 'w', d: 'd' };
+
+  const CSS = `
+    @page { size: A4; margin: 14mm 12mm 16mm; }
+    * { box-sizing: border-box; }
+    body { font: 10.5pt/1.35 "Segoe UI", system-ui, -apple-system, Arial, sans-serif; color: #111; margin: 0; }
+    h1 { font-size: 16pt; margin: 0 0 2mm; }
+    .kopf { display: flex; justify-content: space-between; align-items: flex-end; border-bottom: 1.5pt solid #222; padding-bottom: 2mm; margin-bottom: 4mm; }
+    .kopf .schule { font-weight: 600; } .kopf .rechts { text-align: right; font-size: 9.5pt; }
+    dl { display: grid; grid-template-columns: max-content 1fr max-content 1fr; gap: 1mm 4mm; margin: 0 0 4mm; font-size: 10pt; }
+    dt { color: #555; } dd { margin: 0; font-weight: 500; }
+    table { width: 100%; border-collapse: collapse; font-size: 9.5pt; }
+    th, td { border: 0.6pt solid #888; padding: 1.4mm 2mm; text-align: left; vertical-align: top; }
+    th { background: #eef0f4; font-weight: 600; }
+    td.n, th.n { text-align: right; white-space: nowrap; } td.nr { width: 9mm; text-align: right; color: #555; }
+    tr { page-break-inside: avoid; }
+    .stempel { display: flex; gap: 10mm; margin-top: 10mm; page-break-inside: avoid; }
+    .stempel > div { flex: 1; border-top: 0.8pt solid #222; padding-top: 1.5mm; font-size: 9pt; color: #444; }
+    .stempel .feld { height: 32mm; border: 0.8pt dashed #999; border-radius: 2mm; margin-bottom: 2mm; display: flex; align-items: center; justify-content: center; color: #aaa; font-size: 9pt; }
+    .fuss { margin-top: 6mm; font-size: 8pt; color: #666; }
+    .summe td { font-weight: 600; background: #f6f7f9; }
+    .hinweis { font-size: 8.5pt; color: #555; margin-top: 3mm; }`;
+
+  function seite(titel, plan, fahrt, inhalt, hinweis, quer) {
+    return `<!DOCTYPE html><html lang="de"><head><meta charset="utf-8"><title>${esc(titel)}</title><style>${CSS}${quer ? '@page { size: A4 landscape; }' : ''}</style></head><body>
+      <div class="kopf"><div><div class="schule">${esc(plan.schule)}</div><h1>${esc(titel)}</h1></div>
+      <div class="rechts">${esc(fahrt.name)}${fahrt.ziel ? ' · ' + esc(fahrt.ziel) : ''}<br>${esc(zeitraum(fahrt))}</div></div>
+      ${inhalt}
+      <div class="fuss">Erstellt am ${heute()}${plan.lehrkraft ? ' von ' + esc(plan.lehrkraft) : ''}. ${esc(hinweis || 'Enthält personenbezogene Daten: nur für den angegebenen Zweck verwenden, nicht weitergeben und nach der Fahrt vernichten.')}</div>
+      </body></html>`;
+  }
+
+  const teilnehmende = (fahrt) => sortiert(fahrt.schueler.filter((s) => s.teilnahme === 'ja'));
+  const begleitung = (f) => String(f.begleitung || '').split(/[\n;]+/).map((s) => s.trim()).filter(Boolean);
+
+  function eckdaten(f) {
+    const z = [
+      ['Ziel', f.ziel], ['Unterkunft', f.unterkunft], ['Zeitraum', zeitraum(f)], ['Abfahrt', f.abfahrt],
+      ['Rückkehr', f.rueckkehr], ['Veranstalter', f.veranstalter], ['Begleitung', begleitung(f).join(', ')]
+    ].filter(([, v]) => v);
+    return `<dl>${z.map(([k, v]) => `<dt>${esc(k)}</dt><dd>${esc(v)}</dd>`).join('')}</dl>`;
+  }
+
+  // 1. Teilnehmerliste zum Abstempeln durch die Schulleitung
+  function teilnehmerliste(plan, fahrt) {
+    const tn = teilnehmende(fahrt);
+    const zeilen = tn.map((s, i) => `<tr><td class="nr">${i + 1}</td><td>${esc(s.nachname)}</td><td>${esc(s.vorname)}</td><td>${esc(s.klasse)}</td><td>${dat(s.geburtsdatum)}</td></tr>`).join('');
+    const bg = begleitung(fahrt);
+    const inhalt = `${eckdaten(fahrt)}
+      <table><thead><tr><th class="nr">Nr.</th><th>Nachname</th><th>Vorname</th><th>Klasse</th><th>Geburtsdatum</th></tr></thead><tbody>${zeilen}</tbody></table>
+      <p>Teilnehmende Schülerinnen und Schüler: <b>${tn.length}</b>${bg.length ? ` · Begleitpersonen: <b>${bg.length}</b>` : ''}</p>
+      <div class="stempel">
+        <div><div class="feld">Stempel der Schule</div>Ort, Datum</div>
+        <div><div class="feld"></div>Unterschrift Schulleitung</div>
+      </div>`;
+    return seite('Teilnehmerliste', plan, fahrt, inhalt, 'Liste für die Schulleitung (Bestätigung der Schulveranstaltung).');
+  }
+
+  // 2. Teilnehmerdaten für die Reiseversicherung
+  function versicherung(plan, fahrt) {
+    const tn = teilnehmende(fahrt);
+    const zeilen = tn.map((s, i) => `<tr><td class="nr">${i + 1}</td><td>${esc(s.nachname)}</td><td>${esc(s.vorname)}</td><td>${dat(s.geburtsdatum)}</td><td>${esc(GESCHLECHT[s.geschlecht] || '')}</td></tr>`).join('');
+    const bg = begleitung(fahrt).map((n, i) => `<tr><td class="nr">${tn.length + i + 1}</td><td colspan="4">${esc(n)} (Begleitperson)</td></tr>`).join('');
+    const kopf = [['Versicherung', fahrt.versicherung], ['Vertrags-/Buchungsnr.', fahrt.versicherungsnummer], ['Reisezeitraum', zeitraum(fahrt)], ['Reiseziel', fahrt.ziel]].filter(([, v]) => v);
+    const inhalt = `<dl>${kopf.map(([k, v]) => `<dt>${esc(k)}</dt><dd>${esc(v)}</dd>`).join('')}</dl>
+      <table><thead><tr><th class="nr">Nr.</th><th>Nachname</th><th>Vorname</th><th>Geburtsdatum</th><th>Geschl.</th></tr></thead><tbody>${zeilen}${bg}</tbody></table>
+      <p>Versicherte Personen: <b>${tn.length + begleitung(fahrt).length}</b></p>`;
+    return seite('Teilnehmerdaten Reiseversicherung', plan, fahrt, inhalt);
+  }
+
+  // 3. Teilnehmerdaten für den Skiverleih
+  function skimaterial(plan, fahrt) {
+    const tn = teilnehmende(fahrt);
+    const ja = (b) => (b ? '✓' : '–');
+    const zeilen = tn.map((s, i) => {
+      const m = s.material || {};
+      return `<tr><td class="nr">${i + 1}</td><td>${esc(s.nachname)}, ${esc(s.vorname)}</td><td>${esc(GESCHLECHT[s.geschlecht] || '')}</td><td>${esc(s.sportart)}</td><td>${esc(s.koennen)}</td>
+        <td class="n">${esc(s.groesse)}</td><td class="n">${esc(s.gewicht)}</td><td class="n">${esc(s.schuhgroesse)}</td><td class="n">${esc(s.kopfumfang)}</td>
+        <td>${ja(m.brett)}</td><td>${ja(m.schuhe)}</td><td>${ja(m.stoecke)}</td><td>${ja(m.helm)}</td></tr>`;
+    }).join('');
+    const z = (f) => tn.filter((s) => (s.material || {})[f]).length;
+    const inhalt = `<dl>${[['Skiverleih', fahrt.skiverleih], ['Zeitraum', zeitraum(fahrt)], ['Ziel', fahrt.ziel]].filter(([, v]) => v).map(([k, v]) => `<dt>${esc(k)}</dt><dd>${esc(v)}</dd>`).join('')}</dl>
+      <table><thead><tr><th class="nr">Nr.</th><th>Name</th><th>G.</th><th>Sportart</th><th>Können</th><th class="n">Größe cm</th><th class="n">Gew. kg</th><th class="n">Schuh</th><th class="n">Kopf cm</th>
+      <th>Ski/ Board</th><th>Schuhe</th><th>Stöcke</th><th>Helm</th></tr></thead><tbody>${zeilen}
+      <tr class="summe"><td></td><td colspan="8">Leihmaterial gesamt</td><td>${z('brett')}</td><td>${z('schuhe')}</td><td>${z('stoecke')}</td><td>${z('helm')}</td></tr></tbody></table>`;
+    return seite('Teilnehmerdaten Skimaterial', plan, fahrt, inhalt, '', true);
+  }
+
+  // 4. Abrechnung (Übersicht)
+  function abrechnung(plan, fahrt, erg, A) {
+    const r = fahrt.rechnungen.map((x) => `<tr><td>${dat(x.datum)}</td><td>${esc(x.titel)}${x.gutschrift ? ' (Gutschrift)' : ''}</td><td>${x.fuer === 'einzeln' ? `${(x.schuelerIds || []).length} SuS` : 'alle'}</td><td class="n">${A.euro((x.gutschrift ? -1 : 1) * x.betragCent)}</td></tr>`).join('');
+    const p = sortiert(erg.liste.map((z) => ({ ...z.schueler, _z: z }))).map((s, i) => {
+      const z = s._z;
+      return `<tr><td class="nr">${i + 1}</td><td>${esc(s.nachname)}, ${esc(s.vorname)}</td><td class="n">${A.euro(z.einzahlungCent)}</td><td class="n">${A.euro(z.kostenCent)}</td>
+        <td class="n">${z.rueckzahlungCent >= 0 ? A.euro(z.rueckzahlungCent) : ''}</td><td class="n">${z.rueckzahlungCent < 0 ? A.euro(-z.rueckzahlungCent) : ''}</td></tr>`;
+    }).join('');
+    const inhalt = `<h2 style="font-size:12pt">Rechnungen und Gutschriften</h2>
+      <table><thead><tr><th>Datum</th><th>Posten</th><th>für</th><th class="n">Betrag</th></tr></thead><tbody>${r}
+      <tr class="summe"><td colspan="3">Summe</td><td class="n">${A.euro(erg.summeRechnungen)}</td></tr></tbody></table>
+      <h2 style="font-size:12pt;margin-top:6mm">Je Schülerin/Schüler</h2>
+      <table><thead><tr><th class="nr">Nr.</th><th>Name</th><th class="n">Eingezahlt</th><th class="n">Kosten</th><th class="n">Rückzahlung</th><th class="n">Nachzahlung</th></tr></thead><tbody>${p}
+      <tr class="summe"><td></td><td>Summe</td><td class="n">${A.euro(erg.summeEinzahlungen)}</td><td class="n"></td><td class="n">${A.euro(erg.summeRueckzahlung)}</td><td class="n">${A.euro(erg.summeNachzahlung)}</td></tr></tbody></table>
+      <p>Einzahlungen ${A.euro(erg.summeEinzahlungen)} − Rechnungen ${A.euro(erg.summeRechnungen)} = Kassenstand ${A.euro(erg.kasse)}.
+      Nach Rück- und Nachzahlungen verbleiben <b>${A.euro(erg.rest)}</b> (Rundungsrest, höchstens ${Math.max(erg.personen - 1, 0)} Cent bei ${erg.personen} Personen).</p>
+      <div class="stempel"><div><div class="feld"></div>Ort, Datum</div><div><div class="feld"></div>Unterschrift Fahrtleitung</div></div>`;
+    return seite('Abrechnung', plan, fahrt, inhalt);
+  }
+
+  const api = { teilnehmerliste, versicherung, skimaterial, abrechnung, esc, dat };
+  if (typeof module !== 'undefined' && module.exports) module.exports = api; else root.KfPdf = api;
+})(typeof window !== 'undefined' ? window : globalThis);

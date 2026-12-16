@@ -1,0 +1,121 @@
+const test = require('node:test');
+const assert = require('node:assert');
+const V = require('../src/vorlagen');
+const A = require('../src/abrechnung');
+const I = require('../src/import');
+const K = require('../src/krypto');
+const P = require('../src/pdf');
+
+function fahrtMit(n) {
+  const f = V.neueFahrt('schnee');
+  for (let i = 0; i < n; i++) f.schueler.push({ id: 's' + i, nachname: 'N' + i, vorname: 'V' + i, teilnahme: 'ja', material: {} });
+  return f;
+}
+
+test('Vorlage Schneefahrt enthält die vorgegebene Checkliste', () => {
+  const f = V.neueFahrt('schnee');
+  const t = f.checkliste.map((c) => c.text);
+  for (const s of ['Abfrage SuS 10. Klasse', 'Voranmeldung Klühspies', 'Infoabend planen', 'Infoabend durchführen', 'Verbindliche Anmeldung an SuS geben',
+    'Neuzugänge informieren', 'Verbindliche Anmeldung an Klühspies', 'Datenabfrage SuS für Skimaterial', 'Planung AG-Treffen', 'Dokumente an SuS geben',
+    'Packliste', 'Telefonnummern', 'Reiseversicherungsunterlagen', 'Absprache Schulleitung Abfahrtzeitpunkt', 'Listen für Fahrt fertig machen und stempeln lassen',
+    'Schlüssel beantragen', 'A1-Bescheinigung', 'Dienstreiseantrag']) assert.ok(t.includes(s), s);
+  assert.equal(f.checkliste.filter((c) => c.ebene === 1).length, 3);
+});
+
+test('Beträge lesen und formatieren', () => {
+  assert.equal(A.zuCent('1.234,56'), 123456);
+  assert.equal(A.zuCent('12,5'), 1250);
+  assert.equal(A.zuCent('12.50'), 1250);
+  assert.equal(A.zuCent('1.000'), 100000);
+  assert.equal(A.zuCent('450 €'), 45000);
+  assert.equal(A.euro(123456), '1.234,56 €');
+  assert.equal(A.euro(-5), '−0,05 €');
+});
+
+test('Rückzahlung: Maximalbetrag, höchstens n−1 Cent Rest', () => {
+  for (const n of [1, 3, 7, 23, 61]) {
+    const f = fahrtMit(n);
+    f.schueler.forEach((s) => f.einzahlungen.push({ id: 'e' + s.id, schuelerId: s.id, betragCent: 45000 }));
+    f.rechnungen.push({ id: 'r1', titel: 'Bus', betragCent: 1234567, fuer: 'alle' });
+    f.rechnungen.push({ id: 'r2', titel: 'Liftpass', betragCent: 10001, fuer: 'einzeln', schuelerIds: ['s0'] });
+    if (n > 2) f.rechnungen.push({ id: 'r3', titel: 'Leihski', betragCent: 9999, fuer: 'einzeln', schuelerIds: ['s1', 's2'] });
+    f.rechnungen.push({ id: 'r4', titel: 'Zuschuss', betragCent: 3333, fuer: 'alle', gutschrift: true });
+    const e = A.berechne(f);
+    assert.ok(e.rest >= 0 && e.rest <= n - 1, `n=${n} rest=${e.rest}`);
+    assert.equal(e.liste.reduce((a, z) => a + z.rueckzahlungCent, 0) + e.rest, e.kasse);
+    // Kosten = Einzahlung − Rückzahlung
+    for (const z of e.liste) assert.equal(z.kostenCent, z.einzahlungCent - z.rueckzahlungCent);
+  }
+});
+
+test('Rückzahlung: Beispiel 100 € für 3 SuS', () => {
+  const f = fahrtMit(3);
+  f.schueler.forEach((s) => f.einzahlungen.push({ id: 'e' + s.id, schuelerId: s.id, betragCent: 10000 }));
+  f.rechnungen.push({ id: 'r', titel: 'x', betragCent: 20000, fuer: 'alle' });
+  const e = A.berechne(f);
+  // 300 − 200 = 100 € Überschuss → je 33,33 €, Rest 1 Cent
+  assert.deepEqual(e.liste.map((z) => z.rueckzahlungCent), [3333, 3333, 3333]);
+  assert.equal(e.rest, 1);
+});
+
+test('Nachzahlung und abgemeldete SuS', () => {
+  const f = fahrtMit(2);
+  f.schueler.push({ id: 'x', nachname: 'Ab', vorname: 'Gemeldet', teilnahme: 'nein' });
+  f.einzahlungen.push({ id: 'a', schuelerId: 's0', betragCent: 30000 }, { id: 'b', schuelerId: 's1', betragCent: 10000 }, { id: 'c', schuelerId: 'x', betragCent: 20000 });
+  f.rechnungen.push({ id: 'r', titel: 'Fahrt', betragCent: 40000, fuer: 'alle' }, { id: 's', titel: 'Storno', betragCent: 5000, fuer: 'einzeln', schuelerIds: ['x'] });
+  const e = A.berechne(f);
+  const r = Object.fromEntries(e.liste.map((z) => [z.schueler.id, z.rueckzahlungCent]));
+  assert.deepEqual(r, { s0: 10000, s1: -10000, x: 15000 });
+  assert.equal(e.summeNachzahlung, 10000);
+  assert.equal(e.rest, 0);
+});
+
+test('Ganzzahlige Division rundet nach unten', () => {
+  assert.equal(A.floorDiv(-7n, 3n), -3n);
+  assert.equal(A.floorDiv(7n, 3n), 2n);
+});
+
+test('CSV einlesen: Semikolon, Anführungszeichen, Windows-1252', () => {
+  const bytes = new Uint8Array([...Buffer.from('Nachname;Vorname;Klasse;Geburtsdatum\r\n"M', 'latin1'), 0xfc, ...Buffer.from('ller";J', 'latin1'), 0xf6, ...Buffer.from('rg;10a;03.04.2010\r\n', 'latin1')]);
+  const z = I.parseCsv(I.dekodiere(bytes));
+  const r = I.zeilenZuSchuelern(z);
+  assert.equal(r.schueler.length, 1);
+  assert.equal(r.schueler[0].nachname, 'Müller');
+  assert.equal(r.schueler[0].vorname, 'Jörg');
+  assert.equal(r.schueler[0].geburtsdatum, '2010-04-03');
+});
+
+test('Excel-Zeilen mit Titelzeile und „Nachname, Vorname (Rufname)“', () => {
+  const z = [['Klassenliste 10a'], [], ['Name', 'Geschlecht', 'Geb.-Datum', 'Schuhgröße', 'Ski/Snowboard', 'Körpergröße'],
+    ['Schmidt, Anna Lena (Lena)', 'weiblich', '2010-01-05', '39,5', 'Snowboard', '168 cm'], ['Ben Meier', 'm', '05.11.09', '', 'Ski', '']];
+  const r = I.zeilenZuSchuelern(z);
+  assert.equal(r.schueler.length, 2);
+  assert.deepEqual([r.schueler[0].nachname, r.schueler[0].vorname, r.schueler[0].geschlecht, r.schueler[0].schuhgroesse, r.schueler[0].sportart, r.schueler[0].groesse],
+    ['Schmidt', 'Lena', 'w', '39.5', 'Snowboard', '168']);
+  assert.deepEqual([r.schueler[1].nachname, r.schueler[1].vorname, r.schueler[1].geburtsdatum], ['Meier', 'Ben', '2009-11-05']);
+});
+
+test('Verschlüsselung: richtig, falsches Passwort, Manipulation', () => {
+  const sk = K.neuerSchluessel('geheim123');
+  const daten = { a: 'Müller', n: [1, 2, 3] };
+  const buf = K.verschluesseln(daten, sk);
+  assert.ok(K.istVerschluesselt(buf));
+  assert.ok(!buf.toString('latin1').includes('Müller'));
+  assert.deepEqual(K.entschluesseln(buf, 'geheim123').daten, daten);
+  assert.throws(() => K.entschluesseln(buf, 'falsch'), (e) => e.code === 'PASSWORT');
+  const kaputt = Buffer.from(buf); kaputt[kaputt.length - 1] ^= 1;
+  assert.throws(() => K.entschluesseln(kaputt, 'geheim123'), (e) => e.code === 'PASSWORT');
+});
+
+test('PDF-HTML: nur Teilnehmende, Texte maskiert', () => {
+  const plan = V.neuerPlan();
+  const f = plan.fahrten[0];
+  f.schueler.push({ id: '1', nachname: '<b>X</b>', vorname: 'A', teilnahme: 'ja', geburtsdatum: '2010-01-02', material: { brett: true } },
+    { id: '2', nachname: 'Nein', vorname: 'B', teilnahme: 'nein' });
+  for (const html of [P.teilnehmerliste(plan, f), P.versicherung(plan, f), P.skimaterial(plan, f), P.abrechnung(plan, f, A.berechne(f), A)]) {
+    assert.ok(!html.includes('<b>X</b>'));
+    assert.ok(!html.includes('<script'));
+  }
+  assert.ok(P.teilnehmerliste(plan, f).includes('02.01.2010'));
+  assert.ok(!P.teilnehmerliste(plan, f).includes('Nein'));
+});

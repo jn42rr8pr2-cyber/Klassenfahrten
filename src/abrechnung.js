@@ -1,0 +1,104 @@
+// Klassenfahrten – Abrechnung. Alle Beträge in Cent (ganze Zahlen).
+//
+// Kosten einer Rechnung werden gleichmäßig auf ihre Gruppe verteilt (alle Teilnehmenden oder
+// ausgewählte SuS). Der Anteil wird exakt als Bruch gerechnet (BigInt). Erst am Ende wird je
+// Person auf ganze Cent abgerundet: Rückzahlung_i = floor(Guthaben_i). So wird der größtmögliche
+// Betrag ausgezahlt; in der Kasse bleiben höchstens n−1 Cent (n = Personen in der Abrechnung).
+(function (root) {
+  const ggT = (a, b) => { while (b) [a, b] = [b, a % b]; return a; };
+  const kgV = (a, b) => (a / ggT(a, b)) * b;
+  const floorDiv = (a, b) => { const q = a / b; return (a % b !== 0n && (a < 0n) !== (b < 0n)) ? q - 1n : q; };
+
+  // Euro-Text → Cent. Akzeptiert „1.234,56“, „1234,5“, „12.50“, „-3“.
+  function zuCent(text) {
+    if (typeof text === 'number') return Math.round(text * 100);
+    let s = String(text || '').replace(/[€\s]/g, '');
+    if (!s) return 0;
+    if (s.includes(',')) s = s.replace(/\./g, '').replace(',', '.');
+    else if (/^-?\d{1,3}(\.\d{3})+$/.test(s)) s = s.replace(/\./g, '');
+    const n = Number(s);
+    if (!Number.isFinite(n)) throw new Error(`Kein gültiger Betrag: ${text}`);
+    return Math.round(n * 100);
+  }
+  function euro(cent, ohneZeichen) {
+    const neg = cent < 0; const c = Math.abs(Math.round(cent));
+    const e = Math.floor(c / 100).toString().replace(/\B(?=(\d{3})+(?!\d))/g, '.');
+    return `${neg ? '−' : ''}${e},${String(c % 100).padStart(2, '0')}${ohneZeichen ? '' : ' €'}`;
+  }
+
+  // Wer fährt mit? (teilnahme 'ja')
+  const teilnehmende = (fahrt) => fahrt.schueler.filter((s) => s.teilnahme === 'ja');
+
+  function gruppeVon(rechnung, fahrt) {
+    const ids = rechnung.fuer === 'einzeln'
+      ? (rechnung.schuelerIds || []).filter((id) => fahrt.schueler.some((s) => s.id === id))
+      : teilnehmende(fahrt).map((s) => s.id);
+    return [...new Set(ids)];
+  }
+
+  function berechne(fahrt) {
+    // Personen in der Abrechnung: Teilnehmende + alle, die eine Einzahlung oder Einzelrechnung haben.
+    const inAbr = new Set(teilnehmende(fahrt).map((s) => s.id));
+    for (const e of fahrt.einzahlungen) if (e.schuelerId) inAbr.add(e.schuelerId);
+    for (const r of fahrt.rechnungen) if (r.fuer === 'einzeln') for (const id of r.schuelerIds || []) inAbr.add(id);
+    const personen = fahrt.schueler.filter((s) => inAbr.has(s.id));
+    const hinweise = [];
+
+    let L = 1n;
+    const gruppen = fahrt.rechnungen.map((r) => {
+      const g = gruppeVon(r, fahrt);
+      if (!g.length && r.betragCent) hinweise.push(`Rechnung „${r.titel || 'ohne Titel'}“ ist niemandem zugeordnet und wird nicht verteilt.`);
+      if (g.length) L = kgV(L, BigInt(g.length));
+      return g;
+    });
+
+    const zeilen = new Map(personen.map((s) => [s.id, { schueler: s, einzahlungCent: 0, kostenL: 0n, gemeinsamL: 0n, einzelnL: 0n }]));
+    for (const e of fahrt.einzahlungen) {
+      const z = zeilen.get(e.schuelerId);
+      if (z) z.einzahlungCent += e.betragCent;
+    }
+    let summeRechnungen = 0, nichtVerteilt = 0;
+    fahrt.rechnungen.forEach((r, i) => {
+      const vz = r.gutschrift ? -1n : 1n;
+      const g = gruppen[i];
+      summeRechnungen += (r.gutschrift ? -1 : 1) * r.betragCent;
+      if (!g.length) { nichtVerteilt += (r.gutschrift ? -1 : 1) * r.betragCent; return; }
+      const anteil = vz * BigInt(r.betragCent) * (L / BigInt(g.length));
+      for (const id of g) {
+        const z = zeilen.get(id); if (!z) continue;
+        z.kostenL += anteil;
+        if (r.fuer === 'einzeln') z.einzelnL += anteil; else z.gemeinsamL += anteil;
+      }
+    });
+
+    let summeRueck = 0;
+    const liste = [...zeilen.values()].map((z) => {
+      const guthabenL = BigInt(z.einzahlungCent) * L - z.kostenL;
+      const rueck = Number(floorDiv(guthabenL, L));          // > 0 Rückzahlung, < 0 Nachzahlung
+      summeRueck += rueck;
+      return {
+        schueler: z.schueler,
+        einzahlungCent: z.einzahlungCent,
+        gemeinsamCent: Number(z.gemeinsamL) / Number(L),      // nur zur Anzeige (exakt als Kommazahl)
+        einzelnCent: Number(z.einzelnL) / Number(L),
+        kostenCent: z.einzahlungCent - rueck,                 // Gesamtkosten inkl. Rundung (ganze Cent)
+        rueckzahlungCent: rueck
+      };
+    });
+    const summeEinzahlungen = fahrt.einzahlungen.reduce((a, e) => a + e.betragCent, 0);
+    const kasse = summeEinzahlungen - summeRechnungen;        // Kontostand nach allen Rechnungen
+    const rest = kasse - summeRueck;                           // bleibt nach Auszahlung in der Kasse
+    if (nichtVerteilt) hinweise.push(`Nicht verteilt: ${euro(nichtVerteilt)}.`);
+    const ohneZuordnung = fahrt.einzahlungen.filter((e) => !zeilen.has(e.schuelerId));
+    if (ohneZuordnung.length) hinweise.push(`${ohneZuordnung.length} Einzahlung(en) ohne Zuordnung zu Teilnehmenden.`);
+    return {
+      liste, personen: personen.length, summeEinzahlungen, summeRechnungen, kasse,
+      summeRueckzahlung: liste.filter((z) => z.rueckzahlungCent > 0).reduce((a, z) => a + z.rueckzahlungCent, 0),
+      summeNachzahlung: -liste.filter((z) => z.rueckzahlungCent < 0).reduce((a, z) => a + z.rueckzahlungCent, 0),
+      rest, hinweise
+    };
+  }
+
+  const api = { berechne, zuCent, euro, teilnehmende, floorDiv };
+  if (typeof module !== 'undefined' && module.exports) module.exports = api; else root.KfAbrechnung = api;
+})(typeof window !== 'undefined' ? window : globalThis);

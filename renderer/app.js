@@ -1,0 +1,579 @@
+// Klassenfahrten – Oberfläche
+/* global KfVorlagen, KfAbrechnung, KfImport, KfPdf */
+(function () {
+  const V = KfVorlagen, A = KfAbrechnung, I = KfImport, P = KfPdf;
+  const $ = (s, r = document) => r.querySelector(s);
+  const esc = P.esc;
+  const api = (n, ...a) => window.api.call(n, ...a);
+
+  let plan = null, pfad = '', tab = 'ueberblick', sperrModus = 'passwort', filterTn = 'alle', skiSpalten = true;
+
+  // ---------- Hilfen ----------
+  function toast(t, ms = 2600) {
+    const el = $('#toast'); el.textContent = t; el.hidden = false;
+    clearTimeout(toast.t); toast.t = setTimeout(() => { el.hidden = true; }, ms);
+  }
+  const fehler = (e) => toast('Fehler: ' + (e.message || e), 5000);
+  const fahrt = () => plan.fahrten.find((f) => f.id === plan.aktiv) || plan.fahrten[0];
+  const heuteIso = () => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
+  const name = (s) => `${s.nachname}, ${s.vorname}`;
+  const sortName = (a, b) => (a.nachname || '').localeCompare(b.nachname || '', 'de') || (a.vorname || '').localeCompare(b.vorname || '', 'de');
+  const dateiname = (t) => `${t} ${fahrt().name}${fahrt().von ? ' ' + fahrt().von.slice(0, 4) : ''}`;
+
+  // ---------- Speichern ----------
+  let speicherTimer = null, speichertGerade = false, nochmal = false;
+  function geaendert() {
+    $('#speicherStatus').textContent = 'Ungespeicherte Änderungen …';
+    clearTimeout(speicherTimer);
+    speicherTimer = setTimeout(speichern, 700);
+  }
+  async function speichern() {
+    if (!plan || !$('#sperre').hidden) return;
+    if (speichertGerade) { nochmal = true; return; }
+    speichertGerade = true;
+    try {
+      await api('speichern', plan);
+      const d = new Date();
+      $('#speicherStatus').textContent = `✓ verschlüsselt gespeichert ${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
+    } catch (e) { $('#speicherStatus').textContent = '⚠ Nicht gespeichert: ' + e.message; }
+    finally { speichertGerade = false; if (nochmal) { nochmal = false; speichern(); } }
+  }
+  window.addEventListener('beforeunload', () => { if (speicherTimer) { clearTimeout(speicherTimer); speichern(); } });
+
+  // ---------- Start / Sperre ----------
+  function zeigeSperre(modus, text, fehlertext) {
+    sperrModus = modus;
+    $('#sperre').hidden = false;
+    $('#sperrTitel').textContent = modus === 'neu' ? 'Neue Planung anlegen' : 'Planung entsperren';
+    $('#sperrText').textContent = text || '';
+    $('#sperrFehler').hidden = !fehlertext; $('#sperrFehler').textContent = fehlertext || '';
+    $('#pw2Zeile').hidden = modus !== 'neu';
+    $('#btnSperrOk').textContent = modus === 'neu' ? 'Anlegen' : 'Entsperren';
+    $('#pw1').value = ''; $('#pw2').value = '';
+    setTimeout(() => $('#pw1').focus(), 30);
+  }
+  function geoeffnet(p, pf) {
+    plan = migriere(p); pfad = pf;
+    $('#sperre').hidden = true;
+    $('#pfad').textContent = pfad; $('#pfad').title = 'Speicherort: ' + pfad + ' (klicken: im Ordner zeigen)';
+    render();
+  }
+  function migriere(p) {
+    if (!p || p.format !== 'klassenfahrten') throw new Error('Unbekanntes Dateiformat.');
+    if (!Array.isArray(p.fahrten) || !p.fahrten.length) p.fahrten = [V.neueFahrt('schnee')];
+    for (const f of p.fahrten) { f.checkliste ||= []; f.schueler ||= []; f.einzahlungen ||= []; f.rechnungen ||= []; }
+    if (!p.fahrten.some((f) => f.id === p.aktiv)) p.aktiv = p.fahrten[0].id;
+    return p;
+  }
+  async function start() {
+    try {
+      const s = await api('start');
+      pfad = s.pfad;
+      $('#pwMerken').disabled = !s.merkenMoeglich;
+      if (!s.merkenMoeglich) $('#pwMerken').checked = false;
+      if (s.status === 'geladen') return geoeffnet(s.plan, s.pfad);
+      if (s.status === 'neu') return zeigeSperre('neu', `Es gibt noch keine Planung unter ${s.pfad}. Lege ein Passwort fest (mind. 8 Zeichen). Ohne Passwort kann die Datei nicht geöffnet werden – bitte gut aufbewahren.`);
+      zeigeSperre('passwort', `Datei: ${s.pfad}`, s.meldung);
+    } catch (e) { zeigeSperre('passwort', '', e.message); }
+  }
+  $('#btnSperrOk').onclick = async () => {
+    const pw = $('#pw1').value, merken = $('#pwMerken').checked;
+    try {
+      if (sperrModus === 'neu') {
+        if (pw.length < 8) throw new Error('Das Passwort muss mindestens 8 Zeichen haben.');
+        if (pw !== $('#pw2').value) throw new Error('Die Passwörter stimmen nicht überein.');
+        const p = V.neuerPlan(); p.aktiv = p.fahrten[0].id;
+        const pf = await api('neu-anlegen', pw, merken, p);
+        geoeffnet(p, pf); toast('Neue Planung angelegt.');
+      } else {
+        $('#btnSperrOk').disabled = true;
+        const r = await api('entsperren', pw, merken);
+        geoeffnet(r.plan, r.pfad);
+      }
+    } catch (e) { $('#sperrFehler').hidden = false; $('#sperrFehler').textContent = e.message; }
+    finally { $('#btnSperrOk').disabled = false; }
+  };
+  $('#pw1').onkeydown = $('#pw2').onkeydown = (e) => { if (e.key === 'Enter') $('#btnSperrOk').click(); };
+  $('#btnAndereDatei').onclick = async () => {
+    try { const r = await api('datei-waehlen'); if (r) { plan = null; zeigeSperre('passwort', `Datei: ${r.pfad}`); } } catch (e) { fehler(e); }
+  };
+  $('#btnNeueDatei').onclick = async () => {
+    try { const p = await api('neue-datei-ort'); if (p) { plan = null; zeigeSperre('neu', `Neue Planung unter ${p}. Lege ein Passwort fest (mind. 8 Zeichen).`); } } catch (e) { fehler(e); }
+  };
+  $('#pfad').onclick = () => api('show-file', pfad).catch(fehler);
+
+  // ---------- Datei-Menü ----------
+  $('#btnDatei').onclick = () => dialog('Datei', `
+    <p class="muted small">Die Planung wird bei jeder Änderung automatisch verschlüsselt gespeichert (AES-256, Passwort).<br>Speicherort: <code>${esc(pfad)}</code></p>
+    <div class="menue">
+      <button type="button" data-m="unter">Speicherort ändern …</button><span class="muted small">Planung an einen neuen Ort (z. B. iCloud Drive) verschieben und dort weiterarbeiten.</span>
+      <button type="button" data-m="oeffnen">Andere Planung öffnen …</button><span class="muted small">Vorhandene .kfp-Datei wählen.</span>
+      <button type="button" data-m="neu">Neue Planung …</button><span class="muted small">Leere Planung in einer neuen Datei.</span>
+      <button type="button" data-m="pw">Passwort ändern …</button><span class="muted small"></span>
+      <button type="button" data-m="vergessen">Gemerktes Passwort vergessen</button><span class="muted small">Beim nächsten Start wird nach dem Passwort gefragt.</span>
+      <button type="button" data-m="sperren">Jetzt sperren</button><span class="muted small">Planung schließen, Passwort erneut eingeben.</span>
+    </div>`, [['Schließen']], async (form) => {
+    form.onclick = async (e) => {
+      const m = e.target.dataset && e.target.dataset.m; if (!m) return;
+      $('#dlg').close();
+      try {
+        await speichern();
+        if (m === 'unter') { const p = await api('speichern-unter', plan); if (p) { pfad = p; $('#pfad').textContent = p; toast('Gespeichert unter ' + p); } }
+        if (m === 'oeffnen') $('#btnAndereDatei').click();
+        if (m === 'neu') $('#btnNeueDatei').click();
+        if (m === 'vergessen') { await api('passwort-vergessen'); toast('Passwort wird nicht mehr gemerkt.'); }
+        if (m === 'sperren') { await api('passwort-vergessen'); plan = null; $('#main').innerHTML = ''; zeigeSperre('passwort', `Datei: ${pfad}`); }
+        if (m === 'pw') passwortAendern();
+      } catch (err) { fehler(err); }
+    };
+  });
+  function passwortAendern() {
+    dialog('Passwort ändern', `
+      <label>Altes Passwort <input name="alt" type="password"></label>
+      <label>Neues Passwort <input name="neu" type="password"></label>
+      <label>Neues Passwort wiederholen <input name="neu2" type="password"></label>
+      <label class="check"><input name="merken" type="checkbox" checked> auf diesem Gerät merken</label>`,
+    [['Abbrechen'], ['Ändern', 'primary', async (d) => {
+      if (d.neu !== d.neu2) throw new Error('Die neuen Passwörter stimmen nicht überein.');
+      await api('passwort-aendern', d.alt, d.neu, !!d.merken, plan);
+      toast('Passwort geändert. Auf anderen Geräten neu eingeben.');
+    }]]);
+  }
+
+  // ---------- Dialog ----------
+  // knoepfe: [[Text, Klasse?, async fn(formDaten, form)?]] – fn wirft → Dialog bleibt offen
+  function dialog(titel, html, knoepfe, init) {
+    const form = $('#dlgForm');
+    form.onclick = null;
+    form.innerHTML = `<h2>${esc(titel)}</h2>${html}<div class="warnbox" id="dlgFehler" hidden></div><div class="dlgbtn">${knoepfe.map((k, i) => `<button type="button" data-k="${i}" class="${k[1] || ''}">${esc(k[0])}</button>`).join('')}</div>`;
+    form.querySelectorAll('[data-k]').forEach((b) => {
+      b.addEventListener('click', async (ev) => {
+        ev.stopPropagation();
+        const k = knoepfe[Number(b.dataset.k)];
+        if (k[2]) {
+          const daten = {};
+          for (const el of form.elements) if (el.name) daten[el.name] = el.type === 'checkbox' ? el.checked : el.value;
+          try { await k[2](daten, form); } catch (e) { const f = $('#dlgFehler'); f.hidden = false; f.textContent = e.message; return; }
+        }
+        $('#dlg').close();
+      });
+    });
+    if (init) init(form);
+    $('#dlg').showModal();
+  }
+  const bestaetige = (titel, text, knopf, fn) => dialog(titel, `<p>${text}</p>`, [['Abbrechen'], [knopf, 'danger', fn]]);
+
+  // ---------- Darstellung ----------
+  function theme(t) {
+    if (t) localStorage.setItem('theme', t); else t = localStorage.getItem('theme') || 'auto';
+    if (t === 'auto') delete document.documentElement.dataset.theme; else document.documentElement.dataset.theme = t;
+    $('#btnTheme').textContent = { auto: '◐ Automatisch', light: '☀ Hell', dark: '☾ Dunkel' }[t];
+    $('#btnTheme').dataset.t = t;
+  }
+  $('#btnTheme').onclick = () => theme({ auto: 'light', light: 'dark', dark: 'auto' }[$('#btnTheme').dataset.t]);
+  theme();
+
+  $('#tabs').onclick = (e) => { const b = e.target.closest('button[data-tab]'); if (!b) return; tab = b.dataset.tab; render(); };
+  $('#fahrtTabs').onclick = (e) => { const b = e.target.closest('button[data-fahrt]'); if (!b) return; plan.aktiv = b.dataset.fahrt; geaendert(); render(); };
+
+  // Fokus über Neuzeichnen hinweg behalten
+  function render() {
+    if (!plan) return;
+    const fokus = document.activeElement && document.activeElement.dataset ? document.activeElement.dataset.fk : null;
+    const scroll = $('#main').scrollTop;
+    $('#fahrtTabs').innerHTML = plan.fahrten.map((f) => `<button data-fahrt="${esc(f.id)}" class="${f.id === fahrt().id ? 'active' : ''}">${esc(f.name || 'Fahrt')}</button>`).join('');
+    document.querySelectorAll('#tabs button').forEach((b) => b.classList.toggle('active', b.dataset.tab === tab));
+    const m = $('#main');
+    [...m.children].forEach((c) => { if (!c.classList.contains('signatur')) c.remove(); });
+    const box = document.createElement('div');
+    box.innerHTML = ({ ueberblick, checkliste, teilnehmende, abrechnung, export: exporte, datenschutz })[tab]();
+    m.insertBefore(box, m.firstChild);
+    if (fokus) { const el = m.querySelector(`[data-fk="${CSS.escape(fokus)}"]`); if (el) el.focus(); }
+    m.scrollTop = scroll;
+  }
+
+  // Eingaben: data-f="pfad.zum.feld" an Objekt (über data-obj gewählt)
+  function objektVon(el) {
+    const f = fahrt();
+    const t = el.closest('[data-obj]');
+    const o = t ? t.dataset.obj : 'fahrt';
+    const id = t ? t.dataset.id : null;
+    if (o === 'plan') return plan;
+    if (o === 'fahrt') return f;
+    if (o === 'check') return f.checkliste.find((c) => c.id === id);
+    if (o === 'sus') return f.schueler.find((s) => s.id === id);
+    if (o === 'ein') return f.einzahlungen.find((x) => x.id === id);
+    if (o === 'rech') return f.rechnungen.find((x) => x.id === id);
+    return null;
+  }
+  $('#main').addEventListener('change', (e) => {
+    const el = e.target; const feld = el.dataset.f; if (!feld) return;
+    const obj = objektVon(el); if (!obj) return;
+    let wert = el.type === 'checkbox' ? el.checked : el.value;
+    try {
+      if (el.dataset.typ === 'cent') wert = A.zuCent(wert);
+      if (feld.includes('.')) { const [a, b] = feld.split('.'); obj[a] = obj[a] || {}; obj[a][b] = wert; }
+      else obj[feld] = wert;
+      if (feld === 'erledigt') obj.erledigtAm = wert ? heuteIso() : '';
+    } catch (err) { fehler(err); }
+    geaendert(); render();
+  });
+  $('#main').addEventListener('click', (e) => {
+    const b = e.target.closest('[data-a]'); if (!b) return;
+    const fn = AKTIONEN[b.dataset.a];
+    if (fn) Promise.resolve(fn(b, objektVon(b))).catch(fehler);
+  });
+
+  const inp = (obj, f, fk, attrs = '') => `<input data-f="${f}" data-fk="${fk}" value="${esc(obj[f] ?? '')}" ${attrs}>`;
+
+  // ---------- Überblick ----------
+  function ueberblick() {
+    const f = fahrt();
+    const erl = f.checkliste.filter((c) => c.erledigt).length;
+    const tn = A.teilnehmende(f).length;
+    const erg = A.berechne(f);
+    const naechste = f.checkliste.filter((c) => !c.erledigt).slice(0, 3);
+    const feld = (lbl, k, attrs = '') => `<label>${lbl} ${inp(f, k, 'ue-' + k, attrs)}</label>`;
+    return `<div class="cols">
+      <div class="card grow form" data-obj="fahrt">
+        <h2>Eckdaten der Fahrt</h2>
+        ${feld('Bezeichnung', 'name')}
+        ${feld('Ziel / Skigebiet', 'ziel')}
+        ${feld('Unterkunft', 'unterkunft')}
+        ${feld('Von', 'von', 'type="date"')}
+        ${feld('Bis', 'bis', 'type="date"')}
+        ${feld('Abfahrt (Zeit, Ort)', 'abfahrt', 'placeholder="z. B. 06:30 Uhr, Schulhof"')}
+        ${feld('Rückkehr', 'rueckkehr')}
+        ${feld('Veranstalter', 'veranstalter')}
+        ${feld('Reiseversicherung', 'versicherung')}
+        ${feld('Vertrags-/Buchungsnr.', 'versicherungsnummer')}
+        ${feld('Skiverleih', 'skiverleih')}
+        <label class="top">Begleitpersonen <textarea data-f="begleitung" data-fk="ue-beg" rows="3" placeholder="eine Person je Zeile">${esc(f.begleitung)}</textarea></label>
+      </div>
+      <div class="grow">
+        <div class="card form" data-obj="plan">
+          <h2>Schule</h2>
+          <label>Schule ${inp(plan, 'schule', 'ue-schule')}</label>
+          <label>Fahrtleitung ${inp(plan, 'lehrkraft', 'ue-lk')}</label>
+        </div>
+        <div class="card">
+          <h2>Stand</h2>
+          <div class="kennz">
+            <div><b>${erl}/${f.checkliste.length}</b><span>Schritte erledigt</span></div>
+            <div><b>${tn}</b><span>Teilnehmende</span></div>
+            <div><b>${A.euro(erg.kasse)}</b><span>Kassenstand</span></div>
+          </div>
+          <div class="balken"><div style="width:${f.checkliste.length ? Math.round(100 * erl / f.checkliste.length) : 0}%"></div></div>
+          ${naechste.length ? `<h2 style="margin-top:14px">Als Nächstes</h2><ul class="naechste">${naechste.map((c) => `<li>${esc(c.text)}${c.faellig ? ` <span class="muted">· bis ${P.dat(c.faellig)}</span>` : ''}</li>`).join('')}</ul>` : '<p class="ok-box">Alle Schritte erledigt.</p>'}
+        </div>
+      </div>
+    </div>`;
+  }
+
+  // ---------- Checkliste ----------
+  function checkliste() {
+    const f = fahrt();
+    const erl = f.checkliste.filter((c) => c.erledigt).length;
+    const heute = heuteIso();
+    const zeilen = f.checkliste.map((c, i) => `
+      <tr data-obj="check" data-id="${esc(c.id)}" class="${c.erledigt ? 'erledigt' : ''} ${c.ebene ? 'unter' : ''} ${!c.erledigt && c.faellig && c.faellig < heute ? 'ueberfaellig' : ''}">
+        <td class="cb"><input type="checkbox" data-f="erledigt" data-fk="c-e-${esc(c.id)}" ${c.erledigt ? 'checked' : ''}></td>
+        <td class="txt">${inp(c, 'text', 'c-t-' + c.id)}</td>
+        <td><input type="date" data-f="faellig" data-fk="c-f-${esc(c.id)}" value="${esc(c.faellig)}" title="fällig bis"></td>
+        <td class="muted small nowrap">${c.erledigt ? '✓ ' + P.dat(c.erledigtAm) : ''}</td>
+        <td>${inp(c, 'notiz', 'c-n-' + c.id, 'placeholder="Notiz"')}</td>
+        <td class="nowrap">
+          <button class="mini" data-a="checkHoch" title="nach oben" ${i ? '' : 'disabled'}>↑</button><button class="mini" data-a="checkRunter" title="nach unten" ${i < f.checkliste.length - 1 ? '' : 'disabled'}>↓</button><button class="mini" data-a="checkEbene" title="${c.ebene ? 'ausrücken' : 'als Unterpunkt einrücken'}">${c.ebene ? '⇤' : '⇥'}</button><button class="mini" data-a="checkLoeschen" title="löschen">✕</button>
+        </td>
+      </tr>`).join('');
+    return `<div class="card">
+      <div class="toolbar">
+        <h2 style="margin:0">Planungsschritte</h2>
+        <span class="muted">${erl} von ${f.checkliste.length} erledigt</span>
+        <div class="balken klein"><div style="width:${f.checkliste.length ? Math.round(100 * erl / f.checkliste.length) : 0}%"></div></div>
+        <div class="spacer"></div>
+        <input id="neuerSchritt" data-fk="neuerSchritt" placeholder="Neuer Schritt …" style="width:260px">
+        <button data-a="checkNeu" class="primary">+ Schritt</button>
+      </div>
+      <table class="edit check"><thead><tr><th></th><th>Schritt</th><th>fällig bis</th><th>erledigt</th><th>Notiz</th><th></th></tr></thead><tbody>${zeilen}</tbody></table>
+    </div>`;
+  }
+
+  // ---------- Teilnehmende ----------
+  const KOENNEN = ['', 'Anfänger', 'Fortgeschritten', 'Könner'];
+  function teilnehmende() {
+    const f = fahrt();
+    const alle = [...f.schueler].sort(sortName);
+    const liste = alle.filter((s) => filterTn === 'alle' || s.teilnahme === filterTn);
+    const anz = (t) => f.schueler.filter((s) => s.teilnahme === t).length;
+    const ski = skiSpalten && (V.FAHRTARTEN[f.art] || {}).ski;
+    const sel = (s, feld, opts, fk) => `<select data-f="${feld}" data-fk="${fk}">${opts.map(([v, t]) => `<option value="${esc(v)}" ${String(s[feld] ?? '') === v ? 'selected' : ''}>${esc(t)}</option>`).join('')}</select>`;
+    const cb = (s, k) => `<input type="checkbox" data-f="material.${k}" data-fk="s-m${k}-${esc(s.id)}" ${(s.material || {})[k] ? 'checked' : ''}>`;
+    const zeilen = liste.map((s) => `
+      <tr data-obj="sus" data-id="${esc(s.id)}" class="tn-${esc(s.teilnahme)}">
+        <td>${inp(s, 'nachname', 's-nn-' + s.id)}</td>
+        <td>${inp(s, 'vorname', 's-vn-' + s.id)}</td>
+        <td class="k">${inp(s, 'klasse', 's-kl-' + s.id)}</td>
+        <td><input type="date" data-f="geburtsdatum" data-fk="s-gb-${esc(s.id)}" value="${esc(s.geburtsdatum)}"></td>
+        <td>${sel(s, 'geschlecht', [['', '–'], ['w', 'w'], ['m', 'm'], ['d', 'd']], 's-g-' + s.id)}</td>
+        <td>${sel(s, 'teilnahme', [['offen', 'offen'], ['ja', 'fährt mit'], ['nein', 'fährt nicht']], 's-t-' + s.id)}</td>
+        ${ski ? `<td>${sel(s, 'sportart', [['', '–'], ['Ski', 'Ski'], ['Snowboard', 'Snowboard']], 's-sp-' + s.id)}</td>
+        <td>${sel(s, 'koennen', KOENNEN.map((k) => [k, k || '–']), 's-ko-' + s.id)}</td>
+        <td class="z">${inp(s, 'groesse', 's-gr-' + s.id, 'inputmode="numeric"')}</td>
+        <td class="z">${inp(s, 'gewicht', 's-ge-' + s.id, 'inputmode="numeric"')}</td>
+        <td class="z">${inp(s, 'schuhgroesse', 's-sg-' + s.id, 'inputmode="decimal"')}</td>
+        <td class="z">${inp(s, 'kopfumfang', 's-ku-' + s.id, 'inputmode="numeric"')}</td>
+        <td class="cb">${cb(s, 'brett')}</td><td class="cb">${cb(s, 'schuhe')}</td><td class="cb">${cb(s, 'stoecke')}</td><td class="cb">${cb(s, 'helm')}</td>` : ''}
+        <td><button class="mini" data-a="susLoeschen" title="löschen">✕</button></td>
+      </tr>`).join('');
+    return `<div class="card">
+      <div class="toolbar">
+        <button data-a="susNeu" class="primary">+ Schüler/in</button>
+        <button data-a="susImport">Excel/CSV einlesen …</button>
+        <label>Zeigen <select id="filterTn">${[['alle', `alle (${f.schueler.length})`], ['ja', `fährt mit (${anz('ja')})`], ['offen', `offen (${anz('offen')})`], ['nein', `fährt nicht (${anz('nein')})`]].map(([v, t]) => `<option value="${v}" ${filterTn === v ? 'selected' : ''}>${t}</option>`).join('')}</select></label>
+        ${(V.FAHRTARTEN[f.art] || {}).ski ? `<label class="check"><input type="checkbox" id="skiSpalten" ${skiSpalten ? 'checked' : ''}> Skidaten</label>` : ''}
+        <div class="spacer"></div>
+        <button data-a="alleJa" title="Alle mit Status „offen“ auf „fährt mit“ setzen">Offene → fährt mit</button>
+      </div>
+      ${f.schueler.length ? `<div class="tabwrap"><table class="edit sus"><thead><tr><th>Nachname</th><th>Vorname</th><th>Klasse</th><th>Geburtsdatum</th><th>G.</th><th>Teilnahme</th>
+        ${ski ? '<th>Sportart</th><th>Können</th><th>Größe cm</th><th>Gew. kg</th><th>Schuh</th><th>Kopf cm</th><th title="Ski bzw. Snowboard leihen">Ski/Board</th><th title="Schuhe leihen">Schuhe</th><th title="Stöcke leihen">Stöcke</th><th title="Helm leihen">Helm</th>' : ''}
+        <th></th></tr></thead><tbody>${zeilen}</tbody></table></div>`
+        : '<p class="muted">Noch keine Schülerinnen und Schüler. Lege sie einzeln an oder lies eine Excel-/CSV-Liste ein (Spalten z. B. „Nachname“, „Vorname“, „Klasse“, „Geburtsdatum“ oder „Name“ im Format „Nachname, Vorname“).</p>'}
+      <p class="muted small" style="margin-top:10px">Nur die Daten erfassen, die für die Fahrt nötig sind. Gesundheitsdaten (Allergien, Medikamente) gehören nicht in dieses Programm.</p>
+    </div>`;
+  }
+  $('#main').addEventListener('change', (e) => {
+    if (e.target.id === 'filterTn') { filterTn = e.target.value; render(); }
+    if (e.target.id === 'skiSpalten') { skiSpalten = e.target.checked; render(); }
+  });
+
+  function neuerSchueler(d) {
+    return { id: V.neueId('s'), nachname: '', vorname: '', klasse: '', geburtsdatum: '', geschlecht: '', teilnahme: 'offen', sportart: '', koennen: '', groesse: '', gewicht: '', schuhgroesse: '', kopfumfang: '', material: {}, ...d };
+  }
+
+  async function importieren() {
+    const r = await api('import-datei');
+    if (!r) return;
+    let blaetter = r.blaetter || [{ name: r.name, zeilen: I.parseCsv(I.dekodiere(new Uint8Array(r.bytes))) }];
+    const ergebnisse = blaetter.map((b) => ({ name: b.name, ...I.zeilenZuSchuelern(b.zeilen) }));
+    const brauchbar = ergebnisse.filter((e) => e.schueler.length);
+    if (!brauchbar.length) throw new Error(ergebnisse[0] ? ergebnisse[0].fehler : 'Datei ist leer.');
+    const f = fahrt();
+    const vorhanden = new Map(f.schueler.map((s) => [I.schluessel({ ...s, geburtsdatum: '' }), s]));
+    const optBl = brauchbar.length > 1
+      ? `<label class="check"><span>Tabellenblätter:</span></label>${brauchbar.map((e, i) => `<label class="check"><input type="checkbox" name="bl${i}" checked> ${esc(e.name)} (${e.schueler.length})</label>`).join('')}` : '';
+    const sp = brauchbar[0].spalten;
+    dialog('Schülerdaten einlesen', `
+      <p><b>${esc(r.name)}</b>: ${brauchbar.reduce((a, e) => a + e.schueler.length, 0)} Einträge gefunden.</p>
+      <p class="muted small">Erkannte Spalten: ${Object.entries(sp).map(([k, v]) => `${esc(I.FELDER[k].label)} ← „${esc(v)}“`).join(', ')}</p>
+      ${optBl}
+      <label>Teilnahme für neue Einträge <select name="tn"><option value="offen">offen</option><option value="ja">fährt mit</option></select></label>
+      <p class="muted small">Bereits vorhandene Schüler/innen (gleicher Nach- und Vorname) werden ergänzt, nicht doppelt angelegt.</p>`,
+    [['Abbrechen'], ['Einlesen', 'primary', (d) => {
+      let neu = 0, akt = 0;
+      brauchbar.forEach((e, i) => {
+        if (brauchbar.length > 1 && !d['bl' + i]) return;
+        for (const s of e.schueler) {
+          const alt = vorhanden.get(I.schluessel({ ...s, geburtsdatum: '' }));
+          if (alt) { for (const [k, v] of Object.entries(s)) if (v) alt[k] = v; akt++; }
+          else { const n = neuerSchueler({ ...s, teilnahme: d.tn }); f.schueler.push(n); vorhanden.set(I.schluessel({ ...n, geburtsdatum: '' }), n); neu++; }
+        }
+      });
+      geaendert(); render();
+      toast(`${neu} neu, ${akt} ergänzt.`);
+    }]]);
+  }
+
+  // ---------- Abrechnung ----------
+  function abrechnung() {
+    const f = fahrt();
+    const erg = A.berechne(f);
+    const susOpt = (sel) => `<option value="">– wählen –</option>${[...f.schueler].sort(sortName).map((s) => `<option value="${esc(s.id)}" ${s.id === sel ? 'selected' : ''}>${esc(name(s))}${s.teilnahme === 'ja' ? '' : s.teilnahme === 'nein' ? ' (fährt nicht)' : ' (offen)'}</option>`).join('')}`;
+    const ein = [...f.einzahlungen].sort((a, b) => (a.datum || '').localeCompare(b.datum || '')).map((x) => `
+      <tr data-obj="ein" data-id="${esc(x.id)}">
+        <td><input type="date" data-f="datum" data-fk="e-d-${esc(x.id)}" value="${esc(x.datum)}"></td>
+        <td><select data-f="schuelerId" data-fk="e-s-${esc(x.id)}">${susOpt(x.schuelerId)}</select></td>
+        <td class="z"><input data-f="betragCent" data-typ="cent" data-fk="e-b-${esc(x.id)}" value="${A.euro(x.betragCent, true)}"></td>
+        <td>${inp(x, 'notiz', 'e-n-' + x.id, 'placeholder="z. B. Anzahlung"')}</td>
+        <td><button class="mini" data-a="einLoeschen" title="löschen">✕</button></td>
+      </tr>`).join('');
+    const rech = f.rechnungen.map((x) => {
+      const n = (x.schuelerIds || []).length;
+      return `<tr data-obj="rech" data-id="${esc(x.id)}">
+        <td><input type="date" data-f="datum" data-fk="r-d-${esc(x.id)}" value="${esc(x.datum)}"></td>
+        <td>${inp(x, 'titel', 'r-t-' + x.id, 'placeholder="z. B. Busunternehmen"')}</td>
+        <td class="z"><input data-f="betragCent" data-typ="cent" data-fk="r-b-${esc(x.id)}" value="${A.euro(x.betragCent, true)}"></td>
+        <td><select data-f="fuer" data-fk="r-f-${esc(x.id)}"><option value="alle" ${x.fuer !== 'einzeln' ? 'selected' : ''}>alle Teilnehmenden</option><option value="einzeln" ${x.fuer === 'einzeln' ? 'selected' : ''}>einzelne SuS</option></select>
+          ${x.fuer === 'einzeln' ? `<button class="link" data-a="rechSus">${n ? `${n} SuS` : 'SuS wählen …'}</button>` : ''}</td>
+        <td class="cb"><input type="checkbox" data-f="gutschrift" data-fk="r-g-${esc(x.id)}" ${x.gutschrift ? 'checked' : ''} title="Gutschrift/Zuschuss (verringert die Kosten)"></td>
+        <td class="nowrap">${x.beleg ? `<button class="link" data-a="belegSpeichern" title="Beleg speichern">📎 ${esc(x.beleg.name)}</button> <button class="mini" data-a="belegWeg" title="Beleg entfernen">✕</button>` : '<button class="mini" data-a="belegLaden">Beleg …</button>'}</td>
+        <td><button class="mini" data-a="rechLoeschen" title="löschen">✕</button></td>
+      </tr>`;
+    }).join('');
+    const ergZeilen = [...erg.liste].sort((a, b) => sortName(a.schueler, b.schueler)).map((z) => `
+      <tr><td>${esc(name(z.schueler))}${z.schueler.teilnahme !== 'ja' ? ' <span class="muted small">(fährt nicht mit)</span>' : ''}</td>
+      <td class="z">${A.euro(z.einzahlungCent)}</td>
+      <td class="z muted">${A.euro(z.gemeinsamCent)}</td>
+      <td class="z muted">${A.euro(z.einzelnCent)}</td>
+      <td class="z"><b>${A.euro(z.kostenCent)}</b></td>
+      <td class="z ${z.rueckzahlungCent < 0 ? 'neg' : 'pos'}">${z.rueckzahlungCent >= 0 ? A.euro(z.rueckzahlungCent) : ''}</td>
+      <td class="z neg">${z.rueckzahlungCent < 0 ? A.euro(-z.rueckzahlungCent) : ''}</td></tr>`).join('');
+    return `
+    <div class="card"><h2>Übersicht</h2>
+      <div class="kennz">
+        <div><b>${A.euro(erg.summeEinzahlungen)}</b><span>Einzahlungen</span></div>
+        <div><b>${A.euro(erg.summeRechnungen)}</b><span>Rechnungen</span></div>
+        <div><b>${A.euro(erg.kasse)}</b><span>Kassenstand</span></div>
+        <div><b>${A.euro(erg.summeRueckzahlung)}</b><span>Rückzahlungen</span></div>
+        <div><b>${A.euro(erg.summeNachzahlung)}</b><span>Nachzahlungen</span></div>
+        <div><b>${A.euro(erg.rest)}</b><span>Rest in der Kasse</span></div>
+      </div>
+    </div>
+      <div class="card">
+        <div class="toolbar"><h2 style="margin:0">Rechnungen</h2><div class="spacer"></div><button data-a="rechNeu" class="primary">+ Rechnung</button></div>
+        <table class="edit"><thead><tr><th>Datum</th><th>Posten</th><th class="z">Betrag €</th><th>für</th><th title="Gutschrift/Zuschuss">Gutschr.</th><th>Beleg</th><th></th></tr></thead><tbody>${rech}</tbody></table>
+        <p class="muted small">Summe: <b>${A.euro(erg.summeRechnungen)}</b> · Rechnungen „für alle“ werden gleichmäßig auf alle verteilt, die mitfahren. Belege werden verschlüsselt in der Planung gespeichert.</p>
+      </div>
+      <div class="card">
+        <div class="toolbar"><h2 style="margin:0">Einzahlungen</h2><div class="spacer"></div>
+          <button data-a="einAlle" title="Für alle Teilnehmenden denselben Betrag eintragen">Für alle …</button>
+          <button data-a="einNeu" class="primary">+ Einzahlung</button></div>
+        <table class="edit"><thead><tr><th>Datum</th><th>Schüler/in</th><th class="z">Betrag €</th><th>Notiz</th><th></th></tr></thead><tbody>${ein}</tbody></table>
+        <p class="muted small">Summe: <b>${A.euro(erg.summeEinzahlungen)}</b></p>
+      </div>
+    <div class="card">
+      <h2>Kosten und Rückzahlung je Schüler/in</h2>
+      ${erg.hinweise.map((h) => `<div class="hinweisbox klein">${esc(h)}</div>`).join('')}
+      <p class="muted small">Ausgezahlt wird der größtmögliche Betrag: Jede Rückzahlung ist auf ganze Cent abgerundet, in der Kasse bleiben höchstens ${Math.max(erg.personen - 1, 0)} Cent (${erg.personen} Personen).</p>
+      ${erg.liste.length ? `<table class="erg"><thead><tr><th>Name</th><th class="z">eingezahlt</th><th class="z">Anteil gemeinsam</th><th class="z">Einzelkosten</th><th class="z">Gesamtkosten</th><th class="z">Rückzahlung</th><th class="z">Nachzahlung</th></tr></thead><tbody>${ergZeilen}</tbody></table>` : '<p class="muted">Noch keine Teilnehmenden („fährt mit“) oder Einzahlungen.</p>'}
+    </div>`;
+  }
+
+  async function einAlle() {
+    const tn = A.teilnehmende(fahrt());
+    if (!tn.length) throw new Error('Keine Teilnehmenden mit „fährt mit“.');
+    dialog('Einzahlung für alle Teilnehmenden', `
+      <p class="muted small">Legt für jede der ${tn.length} Personen, die mitfahren, eine Einzahlung an.</p>
+      <label>Betrag € <input name="betrag" placeholder="z. B. 450,00"></label>
+      <label>Datum <input name="datum" type="date" value="${heuteIso()}"></label>
+      <label>Notiz <input name="notiz" placeholder="z. B. 1. Rate"></label>`,
+    [['Abbrechen'], ['Anlegen', 'primary', (d) => {
+      const c = A.zuCent(d.betrag);
+      if (!c) throw new Error('Bitte einen Betrag eingeben.');
+      for (const s of tn) fahrt().einzahlungen.push({ id: V.neueId('e'), schuelerId: s.id, betragCent: c, datum: d.datum, notiz: d.notiz });
+      geaendert(); render();
+    }]]);
+  }
+
+  function rechSus(rech) {
+    const f = fahrt();
+    const ids = new Set(rech.schuelerIds || []);
+    dialog(`„${rech.titel || 'Rechnung'}“ betrifft …`, `
+      <div class="toolbar"><button type="button" id="alleAn">alle</button><button type="button" id="alleAus">keine</button></div>
+      <div class="susliste">${[...f.schueler].sort(sortName).map((s) => `<label class="check"><input type="checkbox" name="s_${esc(s.id)}" ${ids.has(s.id) ? 'checked' : ''}> ${esc(name(s))}${s.teilnahme === 'ja' ? '' : ' <span class="muted small">(' + (s.teilnahme === 'nein' ? 'fährt nicht' : 'offen') + ')</span>'}</label>`).join('')}</div>
+      <p class="muted small">Der Betrag wird gleichmäßig auf die gewählten Personen verteilt.</p>`,
+    [['Abbrechen'], ['Übernehmen', 'primary', (d) => {
+      rech.schuelerIds = Object.keys(d).filter((k) => k.startsWith('s_') && d[k]).map((k) => k.slice(2));
+      geaendert(); render();
+    }]], (form) => {
+      form.querySelector('#alleAn').onclick = () => form.querySelectorAll('.susliste input').forEach((c) => { c.checked = true; });
+      form.querySelector('#alleAus').onclick = () => form.querySelectorAll('.susliste input').forEach((c) => { c.checked = false; });
+    });
+  }
+
+  // ---------- PDF-Export ----------
+  function exporte() {
+    const f = fahrt();
+    const tn = A.teilnehmende(f);
+    const ohneGeb = tn.filter((s) => !s.geburtsdatum).length;
+    const ohneSki = tn.filter((s) => !s.sportart || !s.schuhgroesse || !s.groesse).length;
+    const ski = (V.FAHRTARTEN[f.art] || {}).ski;
+    const zeile = (a, titel, text, warn) => `<div class="io"><div><b>${titel}</b><div class="muted small">${text}</div>${warn ? `<div class="warn small">${warn}</div>` : ''}</div><button class="primary" data-a="${a}" ${tn.length ? '' : 'disabled'}>PDF …</button></div>`;
+    return `<div class="card form" style="max-width:820px">
+      <h2>PDF-Export</h2>
+      <p class="muted small">Enthalten sind alle ${tn.length} Schülerinnen und Schüler mit „fährt mit“, alphabetisch. Die PDFs sind nicht verschlüsselt: nur an die vorgesehenen Stellen geben und nach der Fahrt löschen.</p>
+      ${zeile('pdfTn', 'Teilnehmerliste für die Schulleitung', 'Name, Vorname, Klasse, Geburtsdatum; Eckdaten der Fahrt; Felder für Stempel und Unterschrift.', ohneGeb ? `${ohneGeb} ohne Geburtsdatum.` : '')}
+      ${zeile('pdfVers', 'Teilnehmerdaten für die Reiseversicherung', 'Name, Vorname, Geburtsdatum, Geschlecht; Begleitpersonen; Versicherung und Buchungsnummer.', ohneGeb ? `${ohneGeb} ohne Geburtsdatum.` : '')}
+      ${ski ? zeile('pdfSki', 'Teilnehmerdaten für den Skiverleih', 'Sportart, Können, Größe, Gewicht, Schuhgröße, Kopfumfang, Leihmaterial (mit Summen).', ohneSki ? `${ohneSki} mit unvollständigen Skidaten.` : '') : ''}
+      ${zeile('pdfAbr', 'Abrechnung', 'Rechnungen, Einzahlungen, Kosten und Rück-/Nachzahlung je Schüler/in.')}
+    </div>`;
+  }
+  async function pdf(art) {
+    const f = fahrt();
+    const html = { pdfTn: () => P.teilnehmerliste(plan, f), pdfVers: () => P.versicherung(plan, f), pdfSki: () => P.skimaterial(plan, f), pdfAbr: () => P.abrechnung(plan, f, A.berechne(f), A) }[art]();
+    const titel = { pdfTn: 'Teilnehmerliste', pdfVers: 'Reiseversicherung', pdfSki: 'Skimaterial', pdfAbr: 'Abrechnung' }[art];
+    const datei = await api('export-pdf', html, dateiname(titel));
+    if (datei) { toast('PDF gespeichert.'); api('show-file', datei).catch(() => {}); }
+  }
+
+  // ---------- Datenschutz ----------
+  function datenschutz() {
+    const f = fahrt();
+    const belege = f.rechnungen.filter((r) => r.beleg).length;
+    return `<div class="card form" style="max-width:820px">
+      <h2>Datenschutz und Sicherheit</h2>
+      <ul class="liste">
+        <li>Die Planung liegt nur in <b>einer verschlüsselten Datei</b> (AES-256-GCM, Schlüssel aus deinem Passwort mit scrypt). Ohne Passwort ist sie nicht lesbar, auch nicht in iCloud.</li>
+        <li>Das Programm baut <b>keine Internetverbindung</b> auf. Daten verlassen den Rechner nur als PDF, die du selbst speicherst.</li>
+        <li>„Passwort merken“ legt das Passwort mit dem Schutz des Betriebssystems ab (Windows: DPAPI, macOS: Schlüsselbund). Auf geteilten Rechnern nicht merken und „Datei → Jetzt sperren“ nutzen.</li>
+        <li>Nur erforderliche Daten erfassen (Datenminimierung, Art. 5 DSGVO). Keine Gesundheitsdaten.</li>
+        <li>Nach Abschluss der Fahrt und der Abrechnung die Daten löschen. Aufbewahrungsfristen für die Abrechnung (Schulverwaltung) beachten: dafür genügt das Abrechnungs-PDF.</li>
+        <li>Neben der Datei liegt eine Sicherung der vorigen Fassung (<code>.kfp.bak</code>, ebenfalls verschlüsselt).</li>
+      </ul>
+      <h2>Daten löschen</h2>
+      <div class="io"><div><b>Skidaten löschen</b><div class="muted small">Größe, Gewicht, Schuhgröße, Kopfumfang, Können, Sportart und Leihmaterial aller SuS (z. B. nach der Rückgabe).</div></div><button class="danger" data-a="loeschSki">Löschen …</button></div>
+      <div class="io"><div><b>Belege entfernen</b><div class="muted small">${belege} hochgeladene Belegdateien aus der Planung entfernen (Rechnungen bleiben).</div></div><button class="danger" data-a="loeschBelege" ${belege ? '' : 'disabled'}>Entfernen …</button></div>
+      <div class="io"><div><b>Fahrt „${esc(f.name)}“ zurücksetzen</b><div class="muted small">Alle Schüler-, Abrechnungs- und Checklistendaten dieser Fahrt löschen und mit der leeren Vorlage neu beginnen.</div></div><button class="danger" data-a="loeschFahrt">Zurücksetzen …</button></div>
+    </div>`;
+  }
+
+  // ---------- Aktionen ----------
+  const verschiebe = (arr, el, d) => { const i = arr.indexOf(el), j = i + d; if (i < 0 || j < 0 || j >= arr.length) return; [arr[i], arr[j]] = [arr[j], arr[i]]; };
+  const AKTIONEN = {
+    checkNeu: () => {
+      const t = $('#neuerSchritt').value.trim(); if (!t) return $('#neuerSchritt').focus();
+      fahrt().checkliste.push({ id: V.neueId('c'), text: t, ebene: 0, erledigt: false, erledigtAm: '', faellig: '', notiz: '' });
+      geaendert(); render(); $('#neuerSchritt').focus();
+    },
+    checkHoch: (b, c) => { verschiebe(fahrt().checkliste, c, -1); geaendert(); render(); },
+    checkRunter: (b, c) => { verschiebe(fahrt().checkliste, c, 1); geaendert(); render(); },
+    checkEbene: (b, c) => { c.ebene = c.ebene ? 0 : 1; geaendert(); render(); },
+    checkLoeschen: (b, c) => bestaetige('Schritt löschen', `„${esc(c.text)}“ löschen?`, 'Löschen', () => { fahrt().checkliste.splice(fahrt().checkliste.indexOf(c), 1); geaendert(); render(); }),
+    susNeu: () => { const s = neuerSchueler({ teilnahme: 'ja' }); fahrt().schueler.push(s); filterTn = 'alle'; geaendert(); render(); const el = document.querySelector(`[data-fk="s-nn-${CSS.escape(s.id)}"]`); if (el) { el.focus(); el.scrollIntoView({ block: 'center' }); } },
+    susImport: () => importieren(),
+    susLoeschen: (b, s) => {
+      const f = fahrt();
+      const hatGeld = f.einzahlungen.some((e) => e.schuelerId === s.id);
+      bestaetige('Schüler/in löschen', `${esc(name(s))} löschen?${hatGeld ? ' <b>Die Einzahlungen dieser Person werden ebenfalls gelöscht.</b> Wer nur nicht mitfährt, bekommt besser „fährt nicht“.' : ''}`, 'Löschen', () => {
+        f.schueler.splice(f.schueler.indexOf(s), 1);
+        f.einzahlungen = f.einzahlungen.filter((e) => e.schuelerId !== s.id);
+        for (const r of f.rechnungen) r.schuelerIds = (r.schuelerIds || []).filter((id) => id !== s.id);
+        geaendert(); render();
+      });
+    },
+    alleJa: () => { fahrt().schueler.forEach((s) => { if (s.teilnahme === 'offen') s.teilnahme = 'ja'; }); geaendert(); render(); },
+    einNeu: () => { fahrt().einzahlungen.push({ id: V.neueId('e'), schuelerId: '', betragCent: 0, datum: heuteIso(), notiz: '' }); geaendert(); render(); },
+    einAlle: () => einAlle(),
+    einLoeschen: (b, x) => { fahrt().einzahlungen.splice(fahrt().einzahlungen.indexOf(x), 1); geaendert(); render(); },
+    rechNeu: () => { fahrt().rechnungen.push({ id: V.neueId('r'), titel: '', betragCent: 0, datum: heuteIso(), fuer: 'alle', schuelerIds: [], gutschrift: false, beleg: null }); geaendert(); render(); },
+    rechSus: (b, x) => rechSus(x),
+    rechLoeschen: (b, x) => bestaetige('Rechnung löschen', `„${esc(x.titel || 'ohne Titel')}“ ${x.beleg ? 'samt Beleg ' : ''}löschen?`, 'Löschen', () => { fahrt().rechnungen.splice(fahrt().rechnungen.indexOf(x), 1); geaendert(); render(); }),
+    belegLaden: async (b, x) => { const r = await api('beleg-laden'); if (r) { x.beleg = r; if (!x.titel) x.titel = r.name.replace(/\.[^.]+$/, ''); geaendert(); render(); } },
+    belegSpeichern: async (b, x) => { const f = await api('beleg-speichern', x.beleg); if (f) api('show-file', f).catch(() => {}); },
+    belegWeg: (b, x) => bestaetige('Beleg entfernen', `Beleg „${esc(x.beleg.name)}“ entfernen?`, 'Entfernen', () => { x.beleg = null; geaendert(); render(); }),
+    pdfTn: () => pdf('pdfTn'), pdfVers: () => pdf('pdfVers'), pdfSki: () => pdf('pdfSki'), pdfAbr: () => pdf('pdfAbr'),
+    loeschSki: () => bestaetige('Skidaten löschen', 'Alle Skidaten dieser Fahrt löschen?', 'Löschen', () => {
+      for (const s of fahrt().schueler) Object.assign(s, { sportart: '', koennen: '', groesse: '', gewicht: '', schuhgroesse: '', kopfumfang: '', material: {} });
+      geaendert(); render(); toast('Skidaten gelöscht.');
+    }),
+    loeschBelege: () => bestaetige('Belege entfernen', 'Alle Belegdateien dieser Fahrt entfernen?', 'Entfernen', () => { for (const r of fahrt().rechnungen) r.beleg = null; geaendert(); render(); }),
+    loeschFahrt: () => bestaetige('Fahrt zurücksetzen', `Alle Daten der Fahrt „${esc(fahrt().name)}“ unwiderruflich löschen?`, 'Zurücksetzen', () => {
+      const alt = fahrt(); const neu = V.neueFahrt(alt.art);
+      plan.fahrten[plan.fahrten.indexOf(alt)] = neu; plan.aktiv = neu.id;
+      geaendert(); render(); toast('Fahrt zurückgesetzt.');
+    })
+  };
+  $('#main').addEventListener('keydown', (e) => { if (e.target.id === 'neuerSchritt' && e.key === 'Enter') AKTIONEN.checkNeu(); });
+
+  start();
+})();

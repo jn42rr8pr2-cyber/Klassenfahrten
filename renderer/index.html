@@ -1,0 +1,58 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'">
+<title>Klassenfahrten</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header>
+  <img src="icon.png" alt="" class="logo">
+  <h1>Klassenfahrten</h1>
+  <button id="pfad" class="link muted small" title="Im Ordner zeigen"></button>
+  <span id="speicherStatus" class="muted small"></span>
+  <div class="spacer"></div>
+  <button id="btnTheme" title="Darstellung umschalten"></button>
+  <button id="btnDatei">Datei …</button>
+</header>
+<nav class="tabs fahrten" id="fahrtTabs"></nav>
+<nav class="tabs" id="tabs">
+  <button data-tab="ueberblick" class="active">Überblick</button>
+  <button data-tab="checkliste">Checkliste</button>
+  <button data-tab="teilnehmende">Teilnehmende</button>
+  <button data-tab="abrechnung">Abrechnung</button>
+  <button data-tab="export">PDF-Export</button>
+  <button data-tab="datenschutz">Datenschutz</button>
+</nav>
+<main id="main"></main>
+
+<!-- Sperrbildschirm: Datei entsperren oder neu anlegen -->
+<div id="sperre" class="sperre" hidden>
+  <div class="card sperrkarte">
+    <img src="icon.png" alt="" class="sperrlogo">
+    <h2 id="sperrTitel">Planung entsperren</h2>
+    <p id="sperrText" class="muted"></p>
+    <div id="sperrFehler" class="warnbox" hidden></div>
+    <label>Passwort <input id="pw1" type="password" autocomplete="off"></label>
+    <label id="pw2Zeile">Passwort wiederholen <input id="pw2" type="password" autocomplete="off"></label>
+    <label class="check"><input id="pwMerken" type="checkbox" checked> Passwort auf diesem Gerät merken (automatisch öffnen)</label>
+    <div class="dlgbtn"><button id="btnSperrOk" class="primary">Entsperren</button></div>
+    <div class="sperrlinks">
+      <button class="link" id="btnAndereDatei">Andere Datei öffnen …</button>
+      <button class="link" id="btnNeueDatei">Neue Planung an anderem Ort …</button>
+    </div>
+  </div>
+</div>
+
+<dialog id="dlg"><form method="dialog" id="dlgForm"></form></dialog>
+<div id="toast" hidden></div>
+
+<script src="../src/vorlagen.js"></script>
+<script src="../src/abrechnung.js"></script>
+<script src="../src/import.js"></script>
+<script src="../src/pdf.js"></script>
+<script src="app.js"></script>
+<script src="signatur.js"></script>
+</body>
+</html>
