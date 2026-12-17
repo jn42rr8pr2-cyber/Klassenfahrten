@@ -25,13 +25,39 @@
     ['Listen für Fahrt fertig machen und stempeln lassen']
   ];
 
+  // Allgemeine Checkliste für die übrigen Fahrten (Vorschlag, per Hand anpassbar).
+  function checklisteAllgemein(ausland) {
+    return [
+      ['Abfrage Interesse SuS / Eltern'],
+      ['Unterkunft und Programm anfragen'],
+      ['Genehmigung Schulleitung / Klassenkonferenz'],
+      ['Infoabend planen'],
+      ['Infoabend durchführen'],
+      ['Verbindliche Anmeldung an SuS geben'],
+      ['Unterkunft und Fahrt verbindlich buchen'],
+      ['Dienstreiseantrag'],
+      ...(ausland ? [['A1-Bescheinigung'], ['Ausweisdokumente der SuS prüfen']] : []),
+      ['Reiseversicherung abschließen'],
+      ['Dokumente an SuS geben'],
+      ['Packliste', 1],
+      ['Telefonnummern', 1],
+      ['Reiseversicherungsunterlagen', 1],
+      ['Absprache Schulleitung Abfahrtzeitpunkt'],
+      ['Listen für Fahrt fertig machen und stempeln lassen']
+    ];
+  }
+
+  // Reihenfolge = Reihenfolge der Reiter
   const FAHRTARTEN = {
-    schnee: {
-      name: 'Schneefahrt',
-      checkliste: CHECKLISTE_SCHNEE,
-      ski: true,           // Skimaterial-Daten und -Export
-      veranstalter: 'Klühspies'
-    }
+    schnee: { name: 'Schneefahrt', checkliste: CHECKLISTE_SCHNEE, ski: true, veranstalter: 'Klühspies' },
+    trappenkamp: { name: 'Trappenkamp', checkliste: checklisteAllgemein(false) },
+    schwerin: { name: 'Schwerin', checkliste: checklisteAllgemein(false) },
+    berlin: { name: 'Berlin', checkliste: checklisteAllgemein(false) },
+    studienfahrt: { name: 'Studienfahrt', checkliste: checklisteAllgemein(true) },
+    trier: { name: 'Trier', checkliste: checklisteAllgemein(false) },
+    frankreich: { name: 'Frankreich', checkliste: checklisteAllgemein(true) },
+    daenemark: { name: 'Dänemark', checkliste: checklisteAllgemein(true) },
+    estland: { name: 'Estland', checkliste: checklisteAllgemein(true) }
   };
 
   function neueFahrt(art) {
@@ -52,9 +78,17 @@
   }
 
   function neuerPlan() {
-    return { format: 'klassenfahrten', version: 1, schule: 'Gymnasium Lütjenburg', lehrkraft: '', fahrten: [neueFahrt('schnee')], aktiv: null };
+    return ergaenzeFahrten({ format: 'klassenfahrten', version: 1, schule: 'Gymnasium Lütjenburg', lehrkraft: '', fahrten: [], aktiv: null });
   }
 
-  const api = { FAHRTARTEN, CHECKLISTE_SCHNEE, neueFahrt, neuerPlan, neueId };
+  // Fehlende Fahrtarten als Reiter ergänzen (auch in älteren Dateien), Reihenfolge wie FAHRTARTEN.
+  function ergaenzeFahrten(plan) {
+    const reihe = Object.keys(FAHRTARTEN);
+    for (const art of reihe) if (!plan.fahrten.some((f) => f.art === art)) plan.fahrten.push(neueFahrt(art));
+    plan.fahrten.sort((a, b) => reihe.indexOf(a.art) - reihe.indexOf(b.art));
+    return plan;
+  }
+
+  const api = { FAHRTARTEN, ergaenzeFahrten, CHECKLISTE_SCHNEE, neueFahrt, neuerPlan, neueId };
   if (typeof module !== 'undefined' && module.exports) module.exports = api; else root.KfVorlagen = api;
 })(typeof window !== 'undefined' ? window : globalThis);

@@ -119,3 +119,15 @@ test('PDF-HTML: nur Teilnehmende, Texte maskiert', () => {
   assert.ok(P.teilnehmerliste(plan, f).includes('02.01.2010'));
   assert.ok(!P.teilnehmerliste(plan, f).includes('Nein'));
 });
+
+test('Reiter für alle Fahrten, ältere Dateien werden ergänzt', () => {
+  const p = V.neuerPlan();
+  assert.deepEqual(p.fahrten.map((f) => f.name), ['Schneefahrt', 'Trappenkamp', 'Schwerin', 'Berlin', 'Studienfahrt', 'Trier', 'Frankreich', 'Dänemark', 'Estland']);
+  const alt = { fahrten: [V.neueFahrt('schnee')] };
+  alt.fahrten[0].ziel = 'X';
+  V.ergaenzeFahrten(alt);
+  assert.equal(alt.fahrten.length, 9);
+  assert.equal(alt.fahrten[0].ziel, 'X');
+  assert.ok(p.fahrten.find((f) => f.art === 'estland').checkliste.some((c) => c.text === 'A1-Bescheinigung'));
+  assert.ok(!p.fahrten.find((f) => f.art === 'berlin').checkliste.some((c) => c.text === 'A1-Bescheinigung'));
+});

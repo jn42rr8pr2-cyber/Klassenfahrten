@@ -60,7 +60,8 @@
   }
   function migriere(p) {
     if (!p || p.format !== 'klassenfahrten') throw new Error('Unbekanntes Dateiformat.');
-    if (!Array.isArray(p.fahrten) || !p.fahrten.length) p.fahrten = [V.neueFahrt('schnee')];
+    if (!Array.isArray(p.fahrten)) p.fahrten = [];
+    V.ergaenzeFahrten(p);
     for (const f of p.fahrten) { f.checkliste ||= []; f.schueler ||= []; f.einzahlungen ||= []; f.rechnungen ||= []; }
     if (!p.fahrten.some((f) => f.id === p.aktiv)) p.aktiv = p.fahrten[0].id;
     return p;

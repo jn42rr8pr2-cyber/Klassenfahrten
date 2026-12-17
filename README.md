@@ -1,6 +1,6 @@
 # Klassenfahrten
 
-Desktop-Programm (Windows und Mac) zur Planung von Klassenfahrten. Version 0.1: Schneefahrt.
+Desktop-Programm (Windows und Mac) zur Planung von Klassenfahrten. Reiter: Schneefahrt, Trappenkamp, Schwerin, Berlin, Studienfahrt, Trier, Frankreich, Dänemark, Estland (Skidaten nur bei der Schneefahrt).
 Weitere Fahrtarten kommen als eigene Reiter dazu (Vorlage in `src/vorlagen.js`, `FAHRTARTEN`).
 
 - **Checkliste** der Planungsschritte (vorgegebene Liste, frei erweiterbar, Unterpunkte, Fälligkeit, Notiz)
