@@ -66,6 +66,7 @@
     p.lehrkraefte ||= [];
     for (const f of p.fahrten) {
       f.checkliste ||= []; f.schueler ||= []; f.einzahlungen ||= []; f.rechnungen ||= [];
+      f.zimmer ||= [];
       f.a1 ||= { einsatz: { bezeichnung: '', strasse: '', plzOrt: '', staat: '' }, personIds: [] };
     }
     if (!p.fahrten.some((f) => f.id === p.aktiv)) p.aktiv = p.fahrten[0].id;
@@ -195,7 +196,7 @@
     const m = $('#main');
     [...m.children].forEach((c) => { if (!c.classList.contains('signatur')) c.remove(); });
     const box = document.createElement('div');
-    box.innerHTML = ({ ueberblick, checkliste, teilnehmende, abrechnung, export: exporte, a1: a1Tab, datenschutz })[tab]();
+    box.innerHTML = ({ ueberblick, checkliste, teilnehmende, zimmer: zimmerTab, abrechnung, export: exporte, a1: a1Tab, datenschutz })[tab]();
     m.insertBefore(box, m.firstChild);
     if (fokus) { const el = m.querySelector(`[data-fk="${CSS.escape(fokus)}"]`); if (el) el.focus(); }
     m.scrollTop = scroll;
@@ -216,6 +217,7 @@
     if (o === 'dst') return plan.dienststelle;
     if (o === 'lk') return plan.lehrkraefte.find((x) => x.id === id);
     if (o === 'a1e') return f.a1.einsatz;
+    if (o === 'zi') return f.zimmer.find((x) => x.id === id);
     return null;
   }
   $('#main').addEventListener('change', (e) => {
@@ -396,6 +398,35 @@
     }]]);
   }
 
+
+  // ---------- Zimmer ----------
+  function zimmerTab() {
+    const f = fahrt();
+    const tn = A.teilnehmende(f).sort(sortName);
+    const ohne = tn.filter((s) => !f.zimmer.some((z) => z.id === s.zimmerId));
+    const opt = (s) => `<select data-a2="zuweisen" data-sid="${esc(s.id)}"><option value="">– kein Zimmer –</option>${f.zimmer.map((z) => `<option value="${esc(z.id)}" ${s.zimmerId === z.id ? 'selected' : ''}>Zimmer ${esc(z.name)}</option>`).join('')}</select>`;
+    const karten = f.zimmer.map((z) => {
+      const l = tn.filter((s) => s.zimmerId === z.id);
+      const voll = z.betten && l.length > Number(z.betten);
+      return `<div class="card zimmer ${voll ? 'ueber' : ''}" data-obj="zi" data-id="${esc(z.id)}">
+        <div class="toolbar"><label>Zimmer <input data-f="name" data-fk="zi-n-${esc(z.id)}" value="${esc(z.name)}" style="width:80px"></label>
+          <label>Betten <input data-f="betten" data-fk="zi-b-${esc(z.id)}" value="${esc(z.betten)}" inputmode="numeric" style="width:50px"></label>
+          <span class="${voll ? 'warn' : 'muted'} small">${l.length} belegt</span><div class="spacer"></div><button class="mini" data-a="ziLoeschen" title="Zimmer löschen">✕</button></div>
+        <input data-f="notiz" data-fk="zi-x-${esc(z.id)}" value="${esc(z.notiz)}" placeholder="Notiz (z. B. Etage, Betreuung)" style="width:100%;margin-bottom:6px">
+        <ul class="bewohner">${l.map((s) => `<li>${esc(name(s))} <span class="muted small">${esc(s.klasse)}</span> <button class="mini" data-a="ziRaus" data-sid="${esc(s.id)}" title="aus dem Zimmer nehmen">✕</button></li>`).join('') || '<li class="muted small">leer</li>'}</ul>
+      </div>`;
+    }).join('');
+    return `<div class="toolbar"><button class="primary" data-a="ziNeu">+ Zimmer</button><button data-a="ziMehr">Mehrere anlegen …</button>
+      <span class="muted small">${tn.length} Teilnehmende, ${tn.length - ohne.length} zugeteilt. Berücksichtigt werden alle mit „fährt mit“.</span></div>
+      <div class="zilayout"><div class="zigrid">${karten || '<p class="muted">Noch keine Zimmer.</p>'}</div>
+      <div class="card zuteilung"><h2>Zuteilung</h2>${tn.length ? `<table>${tn.map((s) => `<tr class="${s.zimmerId && f.zimmer.some((z) => z.id === s.zimmerId) ? '' : 'offen'}"><td>${esc(name(s))}</td><td>${opt(s)}</td></tr>`).join('')}</table>` : '<p class="muted">Keine Teilnehmenden.</p>'}</div></div>`;
+  }
+  $('#main').addEventListener('change', (e) => {
+    if (e.target.dataset.a2 !== 'zuweisen') return;
+    const s = fahrt().schueler.find((x) => x.id === e.target.dataset.sid);
+    if (s) { s.zimmerId = e.target.value; geaendert(); render(); }
+  });
+
   // ---------- Abrechnung ----------
   function abrechnung() {
     const f = fahrt();
@@ -507,13 +538,18 @@
       ${zeile('pdfTn', 'Teilnehmerliste für die Schulleitung', 'Name, Vorname, Klasse, Geburtsdatum; Eckdaten der Fahrt; Felder für Stempel und Unterschrift.', ohneGeb ? `${ohneGeb} ohne Geburtsdatum.` : '')}
       ${zeile('pdfVers', 'Teilnehmerdaten für die Reiseversicherung', 'Name, Vorname, Geburtsdatum, Geschlecht; Begleitpersonen; Versicherung und Buchungsnummer.', ohneGeb ? `${ohneGeb} ohne Geburtsdatum.` : '')}
       ${ski ? zeile('pdfSki', 'Teilnehmerdaten für den Skiverleih', 'Sportart, Können, Größe, Gewicht, Schuhgröße, Kopfumfang, Leihmaterial (mit Summen).', ohneSki ? `${ohneSki} mit unvollständigen Skidaten.` : '') : ''}
+      ${ski ? `<div class="io"><div><b>Teilnehmerliste nach Sportart</b><div class="muted small">Name, Klasse, Können und Notizspalte, z. B. für die Einteilung in Ski- und Snowboardgruppen. Ski: ${tn.filter((s) => s.sportart === 'Ski').length}, Snowboard: ${tn.filter((s) => s.sportart === 'Snowboard').length}${tn.filter((s) => !s.sportart).length ? `, ohne Angabe: ${tn.filter((s) => !s.sportart).length}` : ''}.</div></div>
+        <select id="sportWahl"><option value="">Ski und Snowboard (je eine Seite)</option><option value="Ski">nur Ski</option><option value="Snowboard">nur Snowboard</option><option value="ohne">ohne Angabe</option></select>
+        <button class="primary" data-a="pdfSport" ${tn.length ? '' : 'disabled'}>PDF …</button></div>` : ''}
+      ${zeile('pdfZi', 'Zimmeraufteilung', 'Zimmer mit Bewohnerinnen und Bewohnern (Bearbeitung im Reiter „Zimmer“).', (fahrt().zimmer || []).length ? (tn.filter((s) => !(fahrt().zimmer || []).some((z) => z.id === s.zimmerId)).length ? `${tn.filter((s) => !(fahrt().zimmer || []).some((z) => z.id === s.zimmerId)).length} noch ohne Zimmer.` : '') : 'Noch keine Zimmer angelegt.')}
       ${zeile('pdfAbr', 'Abrechnung', 'Rechnungen, Einzahlungen, Kosten und Rück-/Nachzahlung je Schüler/in.')}
     </div>`;
   }
   async function pdf(art) {
     const f = fahrt();
-    const html = { pdfTn: () => P.teilnehmerliste(plan, f), pdfVers: () => P.versicherung(plan, f), pdfSki: () => P.skimaterial(plan, f), pdfAbr: () => P.abrechnung(plan, f, A.berechne(f), A) }[art]();
-    const titel = { pdfTn: 'Teilnehmerliste', pdfVers: 'Reiseversicherung', pdfSki: 'Skimaterial', pdfAbr: 'Abrechnung' }[art];
+    const html = { pdfZi: () => P.zimmer(plan, f), pdfSport: () => P.sportarten(plan, f, ($('#sportWahl') || {}).value || ''), pdfTn: () => P.teilnehmerliste(plan, f), pdfVers: () => P.versicherung(plan, f), pdfSki: () => P.skimaterial(plan, f), pdfAbr: () => P.abrechnung(plan, f, A.berechne(f), A) }[art]();
+    const sw = ($('#sportWahl') || {}).value;
+    const titel = { pdfZi: 'Zimmeraufteilung', pdfSport: sw && sw !== 'ohne' ? `Teilnehmerliste ${sw}` : 'Teilnehmerliste Sportart', pdfTn: 'Teilnehmerliste', pdfVers: 'Reiseversicherung', pdfSki: 'Skimaterial', pdfAbr: 'Abrechnung' }[art];
     const datei = await api('export-pdf', html, dateiname(titel));
     if (datei) { toast('PDF gespeichert.'); api('show-file', datei).catch(() => {}); }
   }
@@ -616,6 +652,18 @@
   // ---------- Aktionen ----------
   const verschiebe = (arr, el, d) => { const i = arr.indexOf(el), j = i + d; if (i < 0 || j < 0 || j >= arr.length) return; [arr[i], arr[j]] = [arr[j], arr[i]]; };
   const AKTIONEN = {
+    ziNeu: () => { const f = fahrt(); f.zimmer.push({ id: V.neueId('z'), name: String(f.zimmer.length + 1), betten: '4', notiz: '' }); geaendert(); render(); },
+    ziMehr: () => dialog('Mehrere Zimmer anlegen', `<label>Anzahl <input name="n" value="6"></label><label>Betten je Zimmer <input name="b" value="4"></label><label>Nummern ab <input name="ab" value="1"></label>`,
+      [['Abbrechen'], ['Anlegen', 'primary', (d) => {
+        const n = Math.min(Number(d.n) || 0, 100), ab = Number(d.ab) || 1;
+        if (n < 1) throw new Error('Bitte eine Anzahl eingeben.');
+        for (let i = 0; i < n; i++) fahrt().zimmer.push({ id: V.neueId('z'), name: String(ab + i), betten: d.b, notiz: '' });
+        geaendert(); render();
+      }]]),
+    ziLoeschen: (b, z) => bestaetige('Zimmer löschen', `Zimmer ${esc(z.name)} löschen? Die Bewohner/innen werden „ohne Zimmer“.`, 'Löschen', () => {
+      const f = fahrt(); f.zimmer.splice(f.zimmer.indexOf(z), 1); for (const s of f.schueler) if (s.zimmerId === z.id) s.zimmerId = ''; geaendert(); render();
+    }),
+    ziRaus: (b) => { const s = fahrt().schueler.find((x) => x.id === b.dataset.sid); if (s) { s.zimmerId = ''; geaendert(); render(); } },
     lkNeu: () => { const p = { id: V.neueId('l'), land: 'Deutschland', staatsangehoerigkeit: 'deutsch' }; plan.lehrkraefte.push(p); fahrt().a1.personIds.push(p.id); geaendert(); render(); const el = document.querySelector(`[data-fk="lk-name-${CSS.escape(p.id)}"]`); if (el) { el.focus(); el.scrollIntoView({ block: 'center' }); } },
     lkLoeschen: (b, p) => bestaetige('Person löschen', `${esc(p.vorname || '')} ${esc(p.name || '')} aus allen Fahrten löschen?`, 'Löschen', () => {
       plan.lehrkraefte.splice(plan.lehrkraefte.indexOf(p), 1);
@@ -655,7 +703,7 @@
     belegLaden: async (b, x) => { const r = await api('beleg-laden'); if (r) { x.beleg = r; if (!x.titel) x.titel = r.name.replace(/\.[^.]+$/, ''); geaendert(); render(); } },
     belegSpeichern: async (b, x) => { const f = await api('beleg-speichern', x.beleg); if (f) api('show-file', f).catch(() => {}); },
     belegWeg: (b, x) => bestaetige('Beleg entfernen', `Beleg „${esc(x.beleg.name)}“ entfernen?`, 'Entfernen', () => { x.beleg = null; geaendert(); render(); }),
-    pdfTn: () => pdf('pdfTn'), pdfVers: () => pdf('pdfVers'), pdfSki: () => pdf('pdfSki'), pdfAbr: () => pdf('pdfAbr'),
+    pdfTn: () => pdf('pdfTn'), pdfVers: () => pdf('pdfVers'), pdfSki: () => pdf('pdfSki'), pdfAbr: () => pdf('pdfAbr'), pdfZi: () => pdf('pdfZi'), pdfSport: () => pdf('pdfSport'),
     loeschSki: () => bestaetige('Skidaten löschen', 'Alle Skidaten dieser Fahrt löschen?', 'Löschen', () => {
       for (const s of fahrt().schueler) Object.assign(s, { sportart: '', koennen: '', groesse: '', gewicht: '', schuhgroesse: '', kopfumfang: '', material: {} });
       geaendert(); render(); toast('Skidaten gelöscht.');

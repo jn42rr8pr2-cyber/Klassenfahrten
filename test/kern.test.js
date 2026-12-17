@@ -150,3 +150,15 @@ test('A1-Formular wird ausgefüllt', async () => {
   assert.ok(f.getCheckBox(A1.F.cb.andereTaetigkeit + 'nein').isChecked());
   assert.equal(f.getTextField(A1.F.druckname).getText(), 'MAX MUSTER');
 });
+
+test('Zimmer- und Sportart-PDF', () => {
+  const plan = V.neuerPlan(); const f = plan.fahrten[0];
+  f.zimmer = [{ id: 'z1', name: '7', betten: '4' }];
+  f.schueler.push({ id: 'a', nachname: 'Ski', vorname: 'A', teilnahme: 'ja', sportart: 'Ski', zimmerId: 'z1' },
+    { id: 'b', nachname: 'Board', vorname: 'B', teilnahme: 'ja', sportart: 'Snowboard' });
+  const z = P.zimmer(plan, f);
+  assert.ok(z.includes('Zimmer 7') && z.includes('Noch ohne Zimmer'));
+  const nurBoard = P.sportarten(plan, f, 'Snowboard');
+  assert.ok(nurBoard.includes('Board') && !nurBoard.includes('>Ski<'));
+  assert.ok(P.sportarten(plan, f, '').includes('page-break-before'));
+});
