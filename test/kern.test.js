@@ -294,3 +294,11 @@ test('Import: Kontakt der Eltern', () => {
   assert.equal(r.schueler[0].elternEmail, 'eltern@example.org');
   assert.equal(r.schueler[0].elternTelefon, '0171 1234567');
 });
+
+test('Elternbrief: doppelte Vornamen mit Anfangsbuchstaben des Nachnamens', () => {
+  const P = require('../src/pdf');
+  const b = (v, n) => ({ schueler: { vorname: v, nachname: n }, posten: [], kostenCent: 0, einzahlungCent: 0, rueckzahlungCent: -100 });
+  const h = P.elternbriefe({ dienststelle: {} }, { name: 'Schneefahrt' }, [b('Anna', 'Alpha'), b('Anna', 'Beta'), b('Ben', 'Gamma')], {}, A);
+  assert.deepEqual(h.match(/Liebe Eltern von [^<]*/g), ['Liebe Eltern von Anna A.,', 'Liebe Eltern von Anna B.,', 'Liebe Eltern von Ben,']);
+  assert.match(h, /Nachzahlung Schneefahrt Anna Alpha/);
+});

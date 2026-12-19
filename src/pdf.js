@@ -198,9 +198,13 @@
   function elternbriefe(plan, fahrt, briefe, opt, A) {
     const d = plan.dienststelle || {};
     const zeile = (t, c, fett) => `<tr${fett ? ' class="summe"' : ''}><td>${esc(t).replace(/\n/g, '<br>')}</td><td class="n">${A.euro(c)}</td></tr>`;
+    // Doppelte Vornamen: Anfangsbuchstabe des Nachnamens anhängen („Anna B.“)
+    const anzahl = {};
+    for (const b of briefe) { const v = (b.schueler.vorname || '').trim().toLowerCase(); anzahl[v] = (anzahl[v] || 0) + 1; }
+    const rufname = (s) => { const v = (s.vorname || '').trim(); return v && anzahl[v.toLowerCase()] > 1 && s.nachname ? `${v} ${s.nachname.trim()[0]}.` : v; };
     const seiten = briefe.map((b) => {
-      const s = b.schueler;
-      const kind = `${s.vorname} ${s.nachname}`.trim();
+      const s = { ...b.schueler, vorname: rufname(b.schueler) };
+      const kind = `${b.schueler.vorname || ""} ${b.schueler.nachname || ""}`.trim();
       const r = b.rueckzahlungCent;
       let text;
       const vn = esc(s.vorname || kind);
@@ -214,7 +218,7 @@
       return `<section class="brief">
         <div class="kopf"><div><div class="schule">${esc(d.bezeichnung || plan.schule || '')}</div><div class="adr">${[d.strasse, d.plzOrt].filter(Boolean).map(esc).join(' · ')}</div></div><div class="adr" style="text-align:right">${esc(opt.datum || '')}</div></div>
         <h1>${esc(opt.titel || '')}</h1>
-        <p>Liebe Eltern von ${esc(kind)},</p>
+        <p>Liebe Eltern von ${esc(s.vorname || kind)},</p>
         <p>ich hoffe, ${esc(s.vorname || 'Ihr Kind')} hat die ${esc(fahrt.name)} genauso genossen wie wir! Inzwischen liegen alle Rechnungen vor, sodass ich Ihnen heute die Abrechnung schicken kann. Für ${esc(s.vorname || 'Ihr Kind')} sind folgende Kosten entstanden:</p>
         ${opt.vorlaeufig ? '<p class="hinweis">Vorläufige Abrechnung: einzelne Rechnungen stehen noch aus.</p>' : ''}
         <table class="kosten"><tbody>${b.posten.map((p) => zeile(p.titel, p.cent)).join('')}${zeile('Gesamtkosten', b.kostenCent, true)}
