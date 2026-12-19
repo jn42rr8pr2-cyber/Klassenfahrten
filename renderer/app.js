@@ -775,7 +775,7 @@
     const empfaenger = await empfaengerFragen(titel);
     if (!empfaenger) throw abbruch();
     letzterExport = { titel, verschluesselt: false, empfaenger };
-    return '';
+    return { unverschluesselt: true, empfaenger };
   }
   // Nach erfolgreichem Speichern: im Exportprotokoll der Planung vermerken
   function gespeichertToast(art) {
@@ -924,8 +924,8 @@
     const text = [kopf, ...zeilen].map((z) => z.map(csvZelle).join(';')).join('\r\n') + '\r\n';
     brauchtExportPw();
     if (!ohneVerschl) throw new Error('CSV-Dateien lassen sich nicht verschlüsseln. Für diesen Export den Haken „verschlüsseln“ entfernen oder „Excel …“ nehmen.');
-    await verschl('Rückzahlungsliste (CSV)');
-    const datei = await api('export-csv', text, dateiname('Rückzahlungen'));
+    const freigabe = await verschl('Rückzahlungsliste (CSV)');
+    const datei = await api('export-csv', text, dateiname('Rückzahlungen'), freigabe);
     if (datei) { gespeichertToast(`CSV (${liste.length} Rückzahlungen${ohne ? `, ${ohne} ohne gültige IBAN` : ''}).`); api('show-file', datei).catch(() => {}); }
   }
   function elternbrief() {
@@ -1035,7 +1035,7 @@
     </div>
     <div class="toolbar"><h2 style="margin:0">Lehrkräfte und Begleitpersonen <span class="muted small">(für alle Fahrten gespeichert)</span></h2><div class="spacer"></div><button class="primary" data-a="lkNeu">+ Person</button></div>
     ${personen || '<p class="muted">Noch keine Personen. Lege dich und deine Begleitpersonen an.</p>'}
-    <p class="muted small">Formular: Anzeige zur Entsendung (A1-Bescheinigung) für EU/EWR/Schweiz, DLZP Schleswig-Holstein, Stand 06/2026. Sozialversicherungsnummer und Anschrift werden nur verschlüsselt in der Planungsdatei gespeichert; das erzeugte PDF ist unverschlüsselt.</p>`;
+    <p class="muted small">Formular: Anzeige zur Entsendung (A1-Bescheinigung) für EU/EWR/Schweiz, DLZP Schleswig-Holstein, Stand 06/2026. Sozialversicherungsnummer und Anschrift werden nur verschlüsselt in der Planungsdatei gespeichert; das erzeugte PDF wird mit dem Export-Passwort verschlüsselt.</p>`;
   }
   async function a1Pdf(p) {
     const f = fahrt();

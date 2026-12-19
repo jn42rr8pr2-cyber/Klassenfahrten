@@ -19,3 +19,9 @@ Nur die jeweils neueste Version (Releases) erhält Korrekturen.
 - Importdateien höchstens 20 MB, Belege höchstens 10 MB.
 - Installer werden in GitHub Actions gebaut (Actions auf Commit-Hashes festgelegt), nur nach
   manueller Freigabe veröffentlicht und mit SHA-256-Prüfsummen versehen. Sie sind nicht code-signiert.
+
+## Grenzen (Stand 0.3.8, Krypto-Prüfung 19.12.2026)
+- Nach einer Passwortänderung können ältere Fassungen mit dem alten Passwort bestehen bleiben (Versionsverlauf von iCloud/OneDrive, Sicherungen an früheren Speicherorten).
+- Ein Export-Passwort gilt für alle Exporte: Wer es für eine Datei erhält, kann auch andere Exporte öffnen. Lange Passphrasen erhöhen den Schutz gegen Offline-Raten.
+- PDF-Verschlüsselung (R6) schützt die Vertraulichkeit, nicht die Unveränderbarkeit des Inhalts.
+- Dateinamen von Exporten (z. B. mit Namen) sind nicht verschlüsselt.

@@ -112,6 +112,8 @@
     if (!/\p{N}/u.test(s)) fehlt.push('eine Zahl');
     if (!/[^\p{L}\p{N}\s]/u.test(s)) fehlt.push('ein Sonderzeichen');
     if (s.length > 128) return 'Das Passwort darf höchstens 128 Zeichen haben.';
+    // Zeichen wie ², ﬁ oder Vollbreite werden von PDF-Programmen unterschiedlich behandelt
+    if (s.normalize('NFKC') !== s) return 'Das Passwort enthält Sonderformen von Zeichen (z. B. ², ﬁ, geschütztes Leerzeichen). Bitte normale Zeichen verwenden.';
     return fehlt.length ? `Das Passwort braucht noch ${fehlt.join(', ').replace(/, ([^,]*)$/, ' und $1')}.` : '';
   }
 

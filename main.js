@@ -192,8 +192,9 @@ handle('neue-datei-ort', async () => {
 handle('passwort-aendern', async (alt, neu, plan) => {
   pruefeRegel(neu);
   K.entschluesseln(fs.readFileSync(planPfad()), alt);   // prüft das alte Passwort
+  const altSk = sk;
   sk = K.neuerSchluessel(neu);
-  schreibe(planPfad(), plan);
+  try { schreibe(planPfad(), plan); } catch (e) { sk = altSk; throw e; } // bei Fehler gilt weiter das alte Passwort
   sicherungskopie(planPfad(), fs.readFileSync(planPfad()), true); // Kopie mit altem Passwort ersetzen
   fs.rmSync(sicherungsPfad(planPfad()) + '.bak', { force: true });  // Sicherung mit altem Passwort entfernen
   return true;
@@ -243,8 +244,9 @@ handle('beleg-speichern', async (beleg, exportPw) => {
   const name = path.basename(String(beleg && beleg.name || 'Beleg')).replace(/[\\/:*?"<>|]/g, '_');
   const daten = Buffer.from(String(beleg.daten || ''), 'base64');
   const istPdf = daten.subarray(0, 5).toString('latin1') === '%PDF-';
-  if (exportPw && !istPdf) throw new Error('Nur PDF-Belege lassen sich verschlüsseln.');
-  const inhalt = exportPw ? await schuetze('pdf', daten, exportPw).catch((e) => { throw new Error('Der Beleg ließ sich nicht verschlüsseln (evtl. schon geschützt): ' + e.message); }) : daten;
+  const frei = !!(exportPw && typeof exportPw === 'object' && exportPw.unverschluesselt);
+  if (!frei && !istPdf) throw new Error('Nur PDF-Belege lassen sich verschlüsseln.');
+  const inhalt = await schuetze('pdf', daten, exportPw).catch((e) => { throw new Error(frei ? e.message : 'Der Beleg ließ sich nicht verschlüsseln (evtl. schon geschützt): ' + e.message); });
   const r = await dialog.showSaveDialog(win, { title: 'Beleg speichern', defaultPath: path.join(app.getPath('downloads'), name) });
   if (r.canceled || !r.filePath) return null;
   fs.writeFileSync(r.filePath, inhalt);
@@ -254,8 +256,13 @@ handle('beleg-speichern', async (beleg, exportPw) => {
 // ---------- PDF ----------
 const EK = () => require('./src/exportkrypto');
 // Export-Passwort: eigenes Passwort aus der (verschlüsselten) Planung; leer = Export unverschlüsselt.
+// Unverschlüsselt nur mit ausdrücklicher Freigabe samt Empfänger (wird auch hier im Hauptprozess geprüft).
 const schuetze = async (art, buf, exportPw) => {
-  if (exportPw === undefined || exportPw === null || exportPw === '') return buf;
+  if (exportPw && typeof exportPw === 'object' && exportPw.unverschluesselt === true) {
+    if (!String(exportPw.empfaenger || '').trim()) throw new Error('Für einen unverschlüsselten Export fehlt der Empfänger.');
+    return buf;
+  }
+  if (typeof exportPw !== 'string' || !exportPw) throw new Error('Kein Export-Passwort – Export nicht möglich.');
   const pw = String(exportPw);
   pruefeRegel(pw);
   return art === 'pdf' ? EK().pdf(buf, pw) : EK().excel(buf, pw);
@@ -342,7 +349,7 @@ handle('excel-export', async (art, vorlage, daten, baseName, verschl) => {
   return merke(r.filePath);
 });
 
-// ---------- Einfache Excel-Tabelle (z. B. Rückzahlungsliste), immer mit Export-Passwort ----------
+// ---------- Einfache Excel-Tabelle (z. B. Rückzahlungsliste) ----------
 handle('export-xlsx', async (blatt, zeilen, baseName, exportPw) => {
   if (!Array.isArray(zeilen) || zeilen.length > 5000) throw new Error('Ungültige Tabelle.');
   const aoa = zeilen.map((z) => (Array.isArray(z) ? z.slice(0, 50) : []).map((v) => {
@@ -367,7 +374,9 @@ handle('export-xlsx', async (blatt, zeilen, baseName, exportPw) => {
 });
 
 // ---------- CSV (z. B. Rückzahlungsliste für die Bank) ----------
-handle('export-csv', async (text, baseName) => {
+handle('export-csv', async (text, baseName, freigabe) => {
+  if (!(freigabe && freigabe.unverschluesselt)) throw new Error('CSV-Dateien lassen sich nicht verschlüsseln.');
+  await schuetze('csv', Buffer.alloc(0), freigabe); // prüft, dass ein Empfänger angegeben ist
   const t = String(text || '');
   if (t.length > 5e6) throw new Error('Export zu groß.');
   const name = String(baseName || 'Export').replace(/[\\/:*?"<>|]/g, '_');
