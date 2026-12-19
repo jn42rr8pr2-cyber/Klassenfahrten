@@ -34,3 +34,9 @@ Entwicklung: `npm install`, `npm start`, `npm test`.
 ## Lizenz
 
 MIT, © 2026 Felix Bartels (siehe LICENSE).
+
+### Skiverleih-Excel (ab 0.3.3)
+Im Reiter „PDF-Export“ einmal die Excel-Vorlage des Verleihs wählen (wird verschlüsselt in der Planung gespeichert). „Excel …“ füllt Name, Vorname, Gewicht, Größe, Können (L/A/S), Alter (zum Fahrtbeginn), Skimaterial (AC/SB), Schuhgröße und Helm (Ja/Nein) ein. Formatierung, Logo und Kopfdaten der Vorlage bleiben erhalten; reichen die Zeilen nicht, werden weitere angehängt.
+
+Umfragen mit Größe, Gewicht und Schuhgröße („164cm“, „1,62m“, „75 Kg“, „38/39“) werden über „Excel/CSV einlesen …“ gelesen.
+

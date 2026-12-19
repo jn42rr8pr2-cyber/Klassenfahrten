@@ -249,4 +249,34 @@ handle('a1-pdf', async (d, baseName) => {
   return merke(r.filePath);
 });
 
+// ---------- Skiverleih: Excel-Vorlage des Verleihs ausfüllen ----------
+handle('ski-vorlage-laden', async () => {
+  const r = await dialog.showOpenDialog(win, {
+    title: 'Excel-Vorlage des Skiverleihs wählen', properties: ['openFile'], defaultPath: app.getPath('downloads'),
+    filters: [{ name: 'Excel', extensions: ['xlsx'] }]
+  });
+  if (r.canceled || !r.filePaths[0]) return null;
+  const f = pruefeGroesse(r.filePaths[0], 5e6);
+  const buf = fs.readFileSync(f);
+  const X = require('./src/xlsxvorlage');
+  const a = X.analysiere(X.leseZip(buf)); // prüft, ob die Kopfzeile erkannt wird
+  return { name: path.basename(f), daten: buf.toString('base64'), zeilen: a.zeilen.length };
+});
+
+handle('ski-excel', async (vorlage, personen, baseName) => {
+  const buf = Buffer.from(String(vorlage || ''), 'base64');
+  if (!buf.length || buf.length > 5e6) throw new Error('Keine gültige Vorlage hinterlegt.');
+  const FELD = ['nachname', 'vorname', 'gewicht', 'groesse', 'koennen', 'alter', 'material', 'schuhgroesse', 'helm'];
+  const liste = (Array.isArray(personen) ? personen : []).slice(0, 500).map((p) => Object.fromEntries(FELD.map((k) => [k, typeof (p || {})[k] === 'string' ? p[k].slice(0, 100) : ''])));
+  const name = String(baseName || 'Skimaterial').replace(/[\\/:*?"<>|]/g, '_');
+  const r = await dialog.showSaveDialog(win, {
+    title: 'Excel für den Skiverleih speichern', defaultPath: path.join(app.getPath('downloads'), `${name}.xlsx`),
+    filters: [{ name: 'Excel', extensions: ['xlsx'] }]
+  });
+  if (r.canceled || !r.filePath) return null;
+  const erg = require('./src/xlsxvorlage').fuelle(buf, liste);
+  fs.writeFileSync(r.filePath, erg.datei);
+  return merke(r.filePath);
+});
+
 handle('show-file', async (f) => { if (!gespeichert.has(f) && f !== planPfad()) return false; shell.showItemInFolder(f); return true; });

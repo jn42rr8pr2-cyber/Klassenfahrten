@@ -472,7 +472,8 @@
   function fuerSel(x) {
     const ski = (V.FAHRTARTEN[fahrt().art] || {}).ski;
     const tn = A.teilnehmende(fahrt());
-    const opts = [['alle', 'alle Teilnehmenden'], ...(ski ? A.FUER_SPORT.map((sp) => [sp, `alle ${sp} (${tn.filter((s) => s.sportart === sp).length})`]) : []), ['einzeln', 'einzelne SuS']];
+    // Ski/Snowboard wählt man unter „einzelne SuS“ per Schnellauswahl; ältere Einträge mit „alle Ski“ bleiben lesbar
+    const opts = [['alle', 'alle Teilnehmenden'], ['einzeln', 'einzelne SuS'], ...(ski ? A.FUER_SPORT.filter((sp) => x.fuer === sp).map((sp) => [sp, `alle ${sp} (${tn.filter((s) => s.sportart === sp).length})`]) : [])];
     if (x.fuer && !opts.some(([v]) => v === x.fuer)) opts.push([x.fuer, x.fuer]);
     const akt = x.fuer || 'alle';
     return `<select data-f="fuer" data-fk="r-f-${esc(x.id)}">${opts.map(([v, t]) => `<option value="${esc(v)}" ${akt === v ? 'selected' : ''}>${esc(t)}</option>`).join('')}</select>`;
@@ -583,8 +584,9 @@
     const f = fahrt();
     const ids = new Set(rech.schuelerIds || []);
     dialog(`„${rech.titel || 'Rechnung'}“ betrifft …`, `
-      <div class="toolbar"><button type="button" id="alleAn">alle</button><button type="button" id="alleAus">keine</button></div>
-      <div class="susliste">${[...f.schueler].sort(sortName).map((s) => `<label class="check"><input type="checkbox" name="s_${esc(s.id)}" ${ids.has(s.id) ? 'checked' : ''}> ${esc(name(s))}${s.teilnahme === 'ja' ? '' : ' <span class="muted small">(' + (s.teilnahme === 'nein' ? 'fährt nicht' : 'offen') + ')</span>'}</label>`).join('')}</div>
+      <div class="toolbar"><button type="button" id="alleAn">alle</button><button type="button" id="alleAus">keine</button>
+        ${(V.FAHRTARTEN[f.art] || {}).ski ? `<label>Auswahl <select id="sportSel"><option value="">–</option><option value="Ski">alle Skifahrer/innen</option><option value="Snowboard">alle Snowboarder/innen</option></select></label>` : ''}</div>
+      <div class="susliste">${[...f.schueler].sort(sortName).map((s) => `<label class="check"><input type="checkbox" name="s_${esc(s.id)}" data-sport="${esc(s.sportart || '')}" data-tn="${esc(s.teilnahme)}" ${ids.has(s.id) ? 'checked' : ''}> ${esc(name(s))}${s.sportart ? ` <span class="muted small">${esc(s.sportart)}</span>` : ''}${s.teilnahme === 'ja' ? '' : ' <span class="muted small">(' + (s.teilnahme === 'nein' ? 'fährt nicht' : 'offen') + ')</span>'}</label>`).join('')}</div>
       <p class="muted small">Der Betrag wird gleichmäßig auf die gewählten Personen verteilt.</p>`,
     [['Abbrechen'], ['Übernehmen', 'primary', (d) => {
       rech.schuelerIds = Object.keys(d).filter((k) => k.startsWith('s_') && d[k]).map((k) => k.slice(2));
@@ -592,6 +594,9 @@
     }]], (form) => {
       form.querySelector('#alleAn').onclick = () => form.querySelectorAll('.susliste input').forEach((c) => { c.checked = true; });
       form.querySelector('#alleAus').onclick = () => form.querySelectorAll('.susliste input').forEach((c) => { c.checked = false; });
+      const sel = form.querySelector('#sportSel');
+      // Schnellauswahl: hakt genau die Teilnehmenden („fährt mit“) dieser Sportart an; danach einzeln anpassbar
+      if (sel) sel.onchange = () => { if (!sel.value) return; form.querySelectorAll('.susliste input').forEach((c) => { c.checked = c.dataset.sport === sel.value && c.dataset.tn === 'ja'; }); };
     });
   }
 
@@ -609,6 +614,9 @@
       ${zeile('pdfTn', 'Teilnehmerliste für die Schulleitung', 'Name, Vorname, Klasse, Geburtsdatum; Eckdaten der Fahrt; Felder für Stempel und Unterschrift.', ohneGeb ? `${ohneGeb} ohne Geburtsdatum.` : '')}
       ${zeile('pdfVers', 'Teilnehmerdaten für die Reiseversicherung', 'Name, Vorname, Geburtsdatum, Geschlecht; Begleitpersonen; Versicherung und Buchungsnummer.', ohneGeb ? `${ohneGeb} ohne Geburtsdatum.` : '')}
       ${ski ? zeile('pdfSki', 'Teilnehmerdaten für den Skiverleih', 'Sportart, Können, Größe, Gewicht, Schuhgröße, Kopfumfang, Leihmaterial (mit Summen).', ohneSki ? `${ohneSki} mit unvollständigen Skidaten.` : '') : ''}
+      ${ski ? `<div class="io"><div><b>Excel-Liste für den Skiverleih</b><div class="muted small">Füllt die Excel-Vorlage des Verleihs (Name, Vorname, Gewicht, Größe, Können L/A/S, Alter, Material AC/SB, Schuhgröße, Helm). Formatierung und Kopfdaten der Vorlage bleiben erhalten.</div>
+        <div class="small">${f.skiVorlage ? `Vorlage: <b>${esc(f.skiVorlage.name)}</b> · <button class="mini" data-a="skiVorlage">andere wählen</button>` : '<span class="warn">Noch keine Vorlage hinterlegt.</span>'}</div>${ohneSki ? `<div class="warn small">${ohneSki} mit unvollständigen Skidaten.</div>` : ''}</div>
+        ${f.skiVorlage ? `<button class="primary" data-a="skiExcel" ${tn.length ? '' : 'disabled'}>Excel …</button>` : '<button class="primary" data-a="skiVorlage">Vorlage wählen …</button>'}</div>` : ''}
       ${ski ? `<div class="io"><div><b>Teilnehmerliste nach Sportart</b><div class="muted small">Name, Klasse, Können und Notizspalte, z. B. für die Einteilung in Ski- und Snowboardgruppen. Ski: ${tn.filter((s) => s.sportart === 'Ski').length}, Snowboard: ${tn.filter((s) => s.sportart === 'Snowboard').length}${tn.filter((s) => !s.sportart).length ? `, ohne Angabe: ${tn.filter((s) => !s.sportart).length}` : ''}.</div></div>
         <select id="sportWahl"><option value="">Ski und Snowboard (je eine Seite)</option><option value="Ski">nur Ski</option><option value="Snowboard">nur Snowboard</option><option value="ohne">ohne Angabe</option></select>
         <button class="primary" data-a="pdfSport" ${tn.length ? '' : 'disabled'}>PDF …</button></div>` : ''}
@@ -625,6 +633,38 @@
     if (datei) { toast('PDF gespeichert.'); api('show-file', datei).catch(() => {}); }
   }
 
+
+  // Skiverleih-Excel: Vorlage liegt verschlüsselt in der Planung (geht mit auf andere Geräte)
+  async function skiVorlage() {
+    const v = await api('ski-vorlage-laden');
+    if (!v) return;
+    fahrt().skiVorlage = { name: v.name, daten: v.daten };
+    geaendert(); render();
+    toast(`Vorlage übernommen (${v.zeilen} vorbereitete Zeilen).`);
+  }
+  const KOENNEN_KUERZEL = { 'Anfänger': 'L', 'Fortgeschritten': 'A', 'Könner': 'S' };
+  const MATERIAL_KUERZEL = { Ski: 'AC', Snowboard: 'SB' };
+  function alterAm(geb, stichtag) {
+    if (!geb) return '';
+    const g = new Date(geb + 'T00:00:00'), t = stichtag ? new Date(stichtag + 'T00:00:00') : new Date();
+    if (isNaN(g) || isNaN(t)) return '';
+    let a = t.getFullYear() - g.getFullYear();
+    if (t.getMonth() < g.getMonth() || (t.getMonth() === g.getMonth() && t.getDate() < g.getDate())) a--;
+    return a >= 0 && a < 120 ? String(a) : '';
+  }
+  async function skiExcel() {
+    const f = fahrt();
+    if (!f.skiVorlage) return skiVorlage();
+    const personen = A.teilnehmende(f).sort(sortName).map((s) => ({
+      nachname: s.nachname || '', vorname: s.vorname || '',
+      gewicht: String(s.gewicht || ''), groesse: String(s.groesse || ''),
+      koennen: KOENNEN_KUERZEL[s.koennen] || '', alter: alterAm(s.geburtsdatum, f.von),
+      material: MATERIAL_KUERZEL[s.sportart] || '', schuhgroesse: String(s.schuhgroesse || ''),
+      helm: (s.material || {}).helm ? 'Ja' : 'Nein'
+    }));
+    const datei = await api('ski-excel', f.skiVorlage.daten, personen, dateiname('Skimaterial'));
+    if (datei) { toast('Excel gespeichert.'); api('show-file', datei).catch(() => {}); }
+  }
 
   // ---------- A1-Bescheinigung ----------
   const LK_FELDER = [
@@ -746,6 +786,7 @@
     }),
     a1Mit: (b, p) => { const ids = fahrt().a1.personIds; const i = ids.indexOf(p.id); if (i >= 0) ids.splice(i, 1); else ids.push(p.id); geaendert(); render(); },
     a1Pdf: (b, p) => a1Pdf(p),
+    skiVorlage: () => skiVorlage(), skiExcel: () => skiExcel(),
     checkNeu: () => {
       const t = $('#neuerSchritt').value.trim(); if (!t) return $('#neuerSchritt').focus();
       fahrt().checkliste.push({ id: V.neueId('c'), text: t, ebene: 0, erledigt: false, erledigtAm: '', faellig: '', notiz: '' });

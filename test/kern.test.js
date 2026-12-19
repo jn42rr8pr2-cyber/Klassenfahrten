@@ -91,7 +91,7 @@ test('Excel-Zeilen mit Titelzeile und „Nachname, Vorname (Rufname)“', () => 
   const r = I.zeilenZuSchuelern(z);
   assert.equal(r.schueler.length, 2);
   assert.deepEqual([r.schueler[0].nachname, r.schueler[0].vorname, r.schueler[0].geschlecht, r.schueler[0].schuhgroesse, r.schueler[0].sportart, r.schueler[0].groesse],
-    ['Schmidt', 'Lena', 'w', '39.5', 'Snowboard', '168']);
+    ['Schmidt', 'Lena', 'w', '39,5', 'Snowboard', '168']);
   assert.deepEqual([r.schueler[1].nachname, r.schueler[1].vorname, r.schueler[1].geburtsdatum], ['Meier', 'Ben', '2009-11-05']);
 });
 
@@ -201,4 +201,33 @@ test('Ausgaben nach Sportart verteilen', () => {
   f.rechnungen.push({ id: 'r', titel: 'Snowboardkurs', betragCent: 6000, fuer: 'Snowboard' });
   const e = A.berechne(f);
   assert.deepEqual(e.liste.map((z) => z.rueckzahlungCent), [7000, 7000, 10000, 10000]);
+});
+
+test('Umfrage: Größe, Gewicht, Schuhgröße werden robust gelesen', () => {
+  const I = require('../src/import');
+  const z = [['Name', 'Übermittelt', 'Q1: Wie groß bist du in cm?', 'Q2: Welches Gewicht hast du in kg', 'Q3: Welche EU-Schuhgröße hast du?'],
+    ['Muster, Anna', '', '1,96cm', '65kg', '44 (habe bereits Skischuhe)'], ['Ben Beispiel', '', '1.62m', '75 Kg', '44.5-45'], ['Test, Carla', '', '164', '', '38/39']];
+  const e = I.zeilenZuSchuelern(z);
+  assert.deepEqual(e.schueler.map((s) => [s.groesse, s.gewicht, s.schuhgroesse]), [['196', '65', '44'], ['162', '75', '44,5-45'], ['164', '', '38/39']]);
+});
+
+test('Skiverleih-Excel: Vorlage wird ausgefüllt, Formatierung bleibt, Zeilen werden ergänzt', () => {
+  const X = require('../src/xlsxvorlage');
+  const zelle = (r, s, v) => `<c r="${r}" s="${s}"${v === undefined ? '/>' : ` t="inlineStr"><is><t>${v}</t></is></c>`}`;
+  const sheet = '<?xml version="1.0" encoding="UTF-8"?><worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><sheetData>'
+    + `<row r="5">${['Nr.', 'Name', 'Vorname', 'Körpergewicht', 'Körpergröße in cm', 'Können *', 'Alter', 'Skimaterial**', 'Schuhgröße', 'Helm benötigt: Ja/Nein'].map((t, i) => zelle(String.fromCharCode(65 + i) + 5, 1, t)).join('')}</row>`
+    + `<row r="6">${zelle('A6', 2, '1')}${zelle('B6', 3)}</row><row r="7">${zelle('A7', 2, '2')}${zelle('B7', 3)}</row>`
+    + '</sheetData></worksheet>';
+  const wb = '<workbook><definedNames><definedName name="_xlnm.Print_Area" localSheetId="0">Tabelle1!$A$1:$J$7</definedName></definedNames><calcPr calcId="1"/></workbook>';
+  const vorlage = X.schreibeZip([{ name: 'xl/workbook.xml', daten: Buffer.from(wb) }, { name: 'xl/worksheets/sheet1.xml', daten: Buffer.from(sheet) }]);
+  const p = (n) => ({ nachname: n, vorname: 'V', gewicht: '60', groesse: '170', koennen: 'A', alter: '16', material: 'SB', schuhgroesse: '42,5', helm: 'Ja' });
+  const r = X.fuelle(vorlage, [p('A & B'), p('Zwei'), p('Drei')]);
+  assert.equal(r.zusaetzlich, 1);
+  const e = X.leseZip(r.datei);
+  const xml = e.find((x) => x.name === 'xl/worksheets/sheet1.xml').daten.toString();
+  assert.match(xml, /<c r="B6" s="3" t="inlineStr"><is><t xml:space="preserve">A &amp; B<\/t><\/is><\/c>/);
+  assert.match(xml, /<c r="D6"><v>60<\/v><\/c>/);
+  assert.match(xml, /<row r="8"><c r="A8" s="2"><v>3<\/v><\/c><c r="B8" s="3" t="inlineStr"><is><t xml:space="preserve">Drei/);
+  const w = e.find((x) => x.name === 'xl/workbook.xml').daten.toString();
+  assert.match(w, /\$J\$8</); assert.match(w, /fullCalcOnLoad="1"/);
 });

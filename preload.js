@@ -3,7 +3,7 @@ const { contextBridge, ipcRenderer } = require('electron');
 // Nur diese Funktionen des Hauptprozesses sind für die Oberfläche freigegeben.
 const ERLAUBT = new Set([
   'start', 'entsperren', 'neu-anlegen', 'speichern', 'speichern-unter', 'datei-waehlen', 'neue-datei-ort',
-  'passwort-aendern', 'sperren', 'pruefen', 'uebernehmen', 'import-datei', 'beleg-laden', 'beleg-speichern', 'export-pdf', 'a1-pdf', 'show-file'
+  'passwort-aendern', 'sperren', 'pruefen', 'uebernehmen', 'import-datei', 'beleg-laden', 'beleg-speichern', 'export-pdf', 'a1-pdf', 'ski-vorlage-laden', 'ski-excel', 'show-file'
 ]);
 
 const call = async (name, ...args) => {

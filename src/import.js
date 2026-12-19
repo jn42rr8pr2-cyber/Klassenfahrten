@@ -60,6 +60,10 @@
       const n = norm(h);
       if (Object.values(map).includes(i)) return;
       if (map.koennen === undefined && n.includes('koennen')) map.koennen = i;
+      else if (map.schuhgroesse === undefined && n.includes('schuh')) map.schuhgroesse = i;
+      else if (map.gewicht === undefined && n.includes('gewicht')) map.gewicht = i;
+      else if (map.groesse === undefined && (n.includes('koerpergroess') || n.includes('wiegross') || n.includes('groesse'))) map.groesse = i;
+      else if (map.kopfumfang === undefined && n.includes('kopfumfang')) map.kopfumfang = i;
       else if (map.sportart === undefined && (n.includes('sportart') || n.includes('skioder') || n.includes('snowboard'))) map.sportart = i;
     });
     // „Name“ nicht nutzen, wenn es getrennte Spalten gibt
@@ -97,7 +101,12 @@
     return '';
   }
 
-  const zahl = (v) => { const s = String(v ?? '').replace(',', '.').replace(/[^0-9.]/g, ''); return s ? String(Number(s)) : ''; };
+  // Erste Zahl im Text („65kg“, „75 Kg“, „1,96cm“ → 1.96)
+  const zahl = (v) => { const m = String(v ?? '').replace(',', '.').match(/\d+(?:\.\d+)?/); return m ? String(Number(m[0])) : ''; };
+  // Körpergröße in cm; Angaben in Metern („1.62m“, „1,96cm“) werden umgerechnet
+  const groesseCm = (v) => { const z = zahl(v); if (!z) return ''; const n = Number(z); return String(n > 0 && n < 3 ? Math.round(n * 100) : n); };
+  // Schuhgröße: Zahl oder Spanne („38/39“, „44,5-45“), Zusätze wie „(habe eigene)“ fallen weg
+  const schuh = (v) => { const m = String(v ?? '').match(/\d{1,2}(?:[.,]5)?(?:\s*[-/]\s*\d{1,2}(?:[.,]5)?)?/); return m ? m[0].replace(/\s+/g, '').replace('.', ',') : ''; };
   function geschlecht(v) {
     const n = norm(v);
     if (/^(m|maennlich|male|junge|j)$/.test(n)) return 'm';
@@ -147,9 +156,9 @@
         geschlecht: geschlecht(g(z, 'geschlecht')),
         sportart: sportart(g(z, 'sportart')),
         koennen: koennen(g(z, 'koennen')),
-        groesse: zahl(g(z, 'groesse')),
+        groesse: groesseCm(g(z, 'groesse')),
         gewicht: zahl(g(z, 'gewicht')),
-        schuhgroesse: zahl(g(z, 'schuhgroesse')),
+        schuhgroesse: schuh(g(z, 'schuhgroesse')),
         kopfumfang: zahl(g(z, 'kopfumfang'))
       });
     }
@@ -159,6 +168,6 @@
 
   const schluessel = (s) => `${norm(s.nachname)}|${norm(s.vorname)}|${s.geburtsdatum || ''}`;
 
-  const api = { parseCsv, dekodiere, erkenneSpalten, findeKopf, zeilenZuSchuelern, datumIso, schluessel, FELDER, norm };
+  const api = { parseCsv, dekodiere, erkenneSpalten, findeKopf, zeilenZuSchuelern, datumIso, schluessel, FELDER, norm, zahl, groesseCm, schuh };
   if (typeof module !== 'undefined' && module.exports) module.exports = api; else root.KfImport = api;
 })(typeof window !== 'undefined' ? window : globalThis);
