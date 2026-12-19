@@ -264,3 +264,27 @@ test('Schulportal-Export mit Spalte „m/w/d/o“', () => {
   assert.deepEqual(r.schueler.map((s) => s.geschlecht), ['w', 'm', 'd', 'o']);
   assert.equal(r.spalten.geschlecht, 'm/w/d/o');
 });
+
+test('Einzelne SuS: Betrag je SuS und individuelle Beträge mit Rechnungsabgleich', () => {
+  const f = V.neueFahrt('schnee');
+  const s = ['a', 'b', 'c'].map((id) => ({ id, nachname: id, vorname: '', teilnahme: 'ja' }));
+  f.schueler = s;
+  f.einzahlungen = s.map((x, i) => ({ id: 'e' + i, schuelerId: x.id, betragCent: 50000 }));
+  f.rechnungen = [
+    { id: 'r1', titel: 'Helm', betragCent: 1000, fuer: 'einzeln', jeSus: true, schuelerIds: ['a', 'b'] },
+    { id: 'r2', titel: 'Skimaterial', betragCent: 0, fuer: 'individuell', geplant: true, betraege: { a: 4500, b: 6000, c: 0 } }
+  ];
+  let e = A.berechne(f);
+  const k = (id) => e.liste.find((z) => z.schueler.id === id);
+  assert.equal(k('a').kostenCent, 5500); assert.equal(k('b').kostenCent, 7000); assert.equal(k('c').kostenCent, 0);
+  assert.equal(e.summeRechnungen, 2000); assert.equal(e.summeGeplant, 10500);
+  assert.equal(k('b').individuellCent.r2, 6000);
+  assert.equal(e.hinweise.length, 0);
+  // Gesamtrechnung kommt: 10.600 € statt 10.500 € → Hinweis
+  Object.assign(f.rechnungen[1], { geplant: false, betragCent: 10600 });
+  e = A.berechne(f);
+  assert.equal(e.summeRechnungen, 12600);
+  assert.match(e.hinweise.join(' '), /Differenz 1,00 €/);
+  f.rechnungen[1].betraege.c = 100;
+  assert.equal(A.berechne(f).hinweise.length, 0);
+});

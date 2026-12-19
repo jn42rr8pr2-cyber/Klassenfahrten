@@ -37,10 +37,16 @@ MIT, © 2026 Felix Bartels (siehe LICENSE).
 
 ### Neu in 0.3.3
 - **Excel-Vorlagen der Veranstalter** (Reiter „PDF-Export“): Vorlage einmal wählen, sie wird verschlüsselt in der Planung gespeichert. Formatierung, Logo und Kopf bleiben erhalten.
-  - Skiverleih: Name, Vorname, Gewicht, Größe, Können (L/A/S), Alter zum Fahrtbeginn, Skimaterial (AC/SB), Schuhgröße, Helm (Ja/Nein). Weitere Zeilen werden bei Bedarf angehängt.
+  - Skiverleih: Name, Vorname, Gewicht, Größe, Können (L/A/S), aktuelles Alter, Skimaterial (AC/SB), Schuhgröße, Helm (Ja/Nein). Weitere Zeilen werden bei Bedarf angehängt.
   - Teilnehmerliste (z. B. Klühspies): Schule, Fahrtleitung mit Handy/E-Mail, Unterkunft, Aufenthalt, Abholort/-tag der Skipässe, Vorgangsnummer; Begleitpersonen (Lehrkräfte aus dem A1-Reiter bzw. Feld „Begleitpersonen“) und SuS mit Geschlecht und Geburtsdatum.
 - **Genehmigungsschreiben** der Schulleitung als PDF (Briefkopf aus der Dienststelle, Klassen und Betreuer vorbelegt, im Dialog änderbar).
 - **IBAN und Kontoinhaber** je Schüler/in in der Abrechnung (Prüfziffer wird geprüft), im Abrechnungs-PDF bei Rückzahlungen; unter „Datenschutz“ löschbar.
 - **Vegetarisch, vegan, Essenshinweise** bei den Teilnehmenden, PDF „Verpflegung“ für die Unterkunft.
 - Umfragen mit Größe, Gewicht und Schuhgröße („164cm“, „1,62m“, „75 Kg“, „38/39“) werden über „Excel/CSV einlesen …“ gelesen.
 - Abrechnung: Schnellauswahl „alle Skifahrer/innen“ bzw. „alle Snowboarder/innen“ unter „einzelne SuS“.
+
+### Neu in 0.3.4
+- Abrechnung: „einzelne SuS“ mit Haken „je SuS“: jede gewählte Person zahlt den eingegebenen Betrag (ohne Haken wird geteilt).
+- Abrechnung: „eigener Betrag je SuS“ (z. B. Skimaterial) bekommt eine eigene Spalte unter „Je Schüler/in“; Beträge per „Beträge setzen …“ (alle, Ski, Snowboard, Leihende) und einzeln änderbar. Liegt die Gesamtrechnung vor, meldet das Programm Abweichungen zur Summe der Einzelbeträge.
+- Teilnehmende: Spalte mit aktuellem Alter, 🎂 bei Geburtstag während der Fahrt (auch im Überblick).
+- Import: Spalte „m/w/d/o“ wird als Geschlecht erkannt.

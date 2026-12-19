@@ -29,9 +29,19 @@
   // Wer fährt mit? (teilnahme 'ja')
   const teilnehmende = (fahrt) => fahrt.schueler.filter((s) => s.teilnahme === 'ja');
 
+  // fuer: 'alle' (Standard), 'einzeln' (ausgewählte SuS), 'individuell' (eigener Betrag je SuS, eigene Spalte)
+  // oder eine Sportart ('Ski', 'Snowboard'). Bei 'einzeln' mit jeSus zahlt jede gewählte Person den vollen Betrag.
+  const betraegeVon = (r, fahrt) => Object.entries(r.betraege || {}).filter(([id, c]) => c && fahrt.schueler.some((s) => s.id === id));
+  const summeIndividuell = (r, fahrt) => betraegeVon(r, fahrt).reduce((a, [, c]) => a + c, 0);
+  // Betrag, der tatsächlich gezahlt wird (für die Kasse)
+  function gesamtCent(r, fahrt) {
+    if (r.fuer === 'individuell') return r.geplant || !r.betragCent ? summeIndividuell(r, fahrt) : r.betragCent;
+    if (r.fuer === 'einzeln' && r.jeSus) return r.betragCent * gruppeVon(r, fahrt).length;
+    return r.betragCent;
+  }
   function gruppeVon(rechnung, fahrt) {
-    // fuer: 'alle' (Standard), 'einzeln' (ausgewählte SuS) oder eine Sportart ('Ski', 'Snowboard')
     const f = rechnung.fuer || 'alle';
+    if (f === 'individuell') return betraegeVon(rechnung, fahrt).map(([id]) => id);
     const ids = f === 'einzeln'
       ? (rechnung.schuelerIds || []).filter((id) => fahrt.schueler.some((s) => s.id === id))
       : f === 'alle' ? teilnehmende(fahrt).map((s) => s.id)
@@ -49,18 +59,23 @@
     const inAbr = new Set(teilnehmende(fahrt).map((s) => s.id));
     for (const e of fahrt.einzahlungen) if (e.schuelerId) inAbr.add(e.schuelerId);
     for (const r of fahrt.rechnungen) if (r.fuer === 'einzeln') for (const id of r.schuelerIds || []) inAbr.add(id);
+    for (const r of fahrt.rechnungen) if (r.fuer === 'individuell') for (const [id] of betraegeVon(r, fahrt)) inAbr.add(id);
     const personen = fahrt.schueler.filter((s) => inAbr.has(s.id));
     const hinweise = [];
 
     let L = 1n;
     const gruppen = fahrt.rechnungen.map((r) => {
       const g = gruppeVon(r, fahrt);
-      if (!g.length && r.betragCent) hinweise.push(`Rechnung „${r.titel || 'ohne Titel'}“ ist niemandem zugeordnet und wird nicht verteilt.`);
+      if (r.fuer === 'individuell' && !r.geplant && r.betragCent && r.betragCent !== summeIndividuell(r, fahrt)) {
+        const d = r.betragCent - summeIndividuell(r, fahrt);
+        hinweise.push(`„${r.titel || 'Rechnung'}“: Rechnung ${euro(r.betragCent)}, Summe der Einzelbeträge ${euro(summeIndividuell(r, fahrt))} (Differenz ${euro(d)}). Bitte die Einzelbeträge anpassen.`);
+      }
+      if (!g.length && gesamtCent(r, fahrt)) hinweise.push(`Rechnung „${r.titel || 'ohne Titel'}“ ist niemandem zugeordnet und wird nicht verteilt.`);
       if (g.length) L = kgV(L, BigInt(g.length));
       return g;
     });
 
-    const zeilen = new Map(personen.map((s) => [s.id, { schueler: s, einzahlungCent: 0, kostenL: 0n, gemeinsamL: 0n, einzelnL: 0n }]));
+    const zeilen = new Map(personen.map((s) => [s.id, { schueler: s, einzahlungCent: 0, kostenL: 0n, gemeinsamL: 0n, einzelnL: 0n, indiv: {} }]));
     for (const e of fahrt.einzahlungen) {
       const z = zeilen.get(e.schuelerId);
       if (z) z.einzahlungCent += e.betragCent;
@@ -69,13 +84,17 @@
     fahrt.rechnungen.forEach((r, i) => {
       const vz = r.gutschrift ? -1n : 1n;
       const g = gruppen[i];
-      if (r.geplant) summeGeplant += (r.gutschrift ? -1 : 1) * r.betragCent;
-      else summeRechnungen += (r.gutschrift ? -1 : 1) * r.betragCent;
-      if (!g.length) { nichtVerteilt += (r.gutschrift ? -1 : 1) * r.betragCent; return; }
-      const anteil = vz * BigInt(r.betragCent) * (L / BigInt(g.length));
+      const gesamt = gesamtCent(r, fahrt);
+      if (r.geplant) summeGeplant += (r.gutschrift ? -1 : 1) * gesamt;
+      else summeRechnungen += (r.gutschrift ? -1 : 1) * gesamt;
+      if (!g.length) { nichtVerteilt += (r.gutschrift ? -1 : 1) * gesamt; return; }
+      const indiv = r.fuer === 'individuell' ? Object.fromEntries(betraegeVon(r, fahrt)) : null;
+      const gleich = vz * BigInt(r.betragCent) * (L / BigInt(g.length));
       for (const id of g) {
         const z = zeilen.get(id); if (!z) continue;
+        const anteil = indiv ? vz * BigInt(indiv[id]) * L : r.fuer === 'einzeln' && r.jeSus ? vz * BigInt(r.betragCent) * L : gleich;
         z.kostenL += anteil;
+        if (indiv) z.indiv[r.id] = (z.indiv[r.id] || 0) + Number(vz) * indiv[id];
         if (r.fuer && r.fuer !== 'alle') z.einzelnL += anteil; else z.gemeinsamL += anteil;
       }
     });
@@ -90,6 +109,7 @@
         einzahlungCent: z.einzahlungCent,
         gemeinsamCent: Number(z.gemeinsamL) / Number(L),      // nur zur Anzeige (exakt als Kommazahl)
         einzelnCent: Number(z.einzelnL) / Number(L),
+        individuellCent: z.indiv,                              // je Rechnung mit eigenem Betrag je SuS
         kostenCent: z.einzahlungCent - rueck,                 // Gesamtkosten inkl. Rundung (ganze Cent)
         rueckzahlungCent: rueck
       };
@@ -122,6 +142,6 @@
     for (const ch of r) rest = (rest * 10 + Number(ch)) % 97;
     return rest === 1;
   }
-  const api = { FUER_SPORT, berechne, zuCent, euro, teilnehmende, floorDiv, ibanOk, ibanFormat };
+  const api = { FUER_SPORT, gesamtCent, summeIndividuell, berechne, zuCent, euro, teilnehmende, floorDiv, ibanOk, ibanFormat };
   if (typeof module !== 'undefined' && module.exports) module.exports = api; else root.KfAbrechnung = api;
 })(typeof window !== 'undefined' ? window : globalThis);

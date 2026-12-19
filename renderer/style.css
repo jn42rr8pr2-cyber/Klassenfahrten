@@ -95,3 +95,4 @@ table.edit td input[type=date] { width: 150px !important; }
 .konflikt { margin: 0; border-radius: 0; display: flex; gap: 12px; align-items: center; flex-wrap: wrap; }
 input.iban { width: 210px; font-family: ui-monospace, Consolas, monospace; font-size: 12px; }
 input.iban.fehler { border-color: var(--warn, #c62828); background: rgba(198, 40, 40, .08); }
+.gebtag { margin-left: 4px; cursor: help; }
