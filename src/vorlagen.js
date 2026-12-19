@@ -117,6 +117,27 @@
     return fehlt.length ? `Das Passwort braucht noch ${fehlt.join(', ').replace(/, ([^,]*)$/, ' und $1')}.` : '';
   }
 
-  const api = { FAHRTARTEN, ergaenzeFahrten, CHECKLISTE_SCHNEE, neueFahrt, neuerPlan, neueId, PASSWORT_REGEL, passwortFehler };
+  // Standard-Schritte, die in einer (älteren) Checkliste fehlen, als offen einfügen –
+  // jeweils hinter dem letzten vorhandenen Vorgänger aus der Vorlage. Gibt die Anzahl zurück.
+  const norm = (t) => String(t || '').toLowerCase().replace(/\s+/g, ' ').trim();
+  function fehlendeSchritte(f) {
+    const v = FAHRTARTEN[f.art] || FAHRTARTEN.schnee;
+    const da = new Set((f.checkliste || []).map((c) => norm(c.text)));
+    return v.checkliste.filter(([t]) => !da.has(norm(t)));
+  }
+  function ergaenzeSchritte(f) {
+    const v = FAHRTARTEN[f.art] || FAHRTARTEN.schnee;
+    f.checkliste = f.checkliste || [];
+    let n = 0, nach = -1;
+    for (const [text, ebene] of v.checkliste) {
+      const i = f.checkliste.findIndex((c) => norm(c.text) === norm(text));
+      if (i >= 0) { nach = i; continue; }
+      f.checkliste.splice(nach + 1, 0, { id: neueId('c'), text, ebene: ebene || 0, erledigt: false, erledigtAm: '', faellig: '', notiz: '' });
+      nach++; n++;
+    }
+    return n;
+  }
+
+  const api = { FAHRTARTEN, fehlendeSchritte, ergaenzeSchritte, ergaenzeFahrten, CHECKLISTE_SCHNEE, neueFahrt, neuerPlan, neueId, PASSWORT_REGEL, passwortFehler };
   if (typeof module !== 'undefined' && module.exports) module.exports = api; else root.KfVorlagen = api;
 })(typeof window !== 'undefined' ? window : globalThis);

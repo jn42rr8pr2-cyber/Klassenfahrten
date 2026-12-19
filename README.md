@@ -55,7 +55,11 @@ MIT, © 2026 Felix Bartels (siehe LICENSE).
 - Teilnehmende: Spalte mit aktuellem Alter, 🎂 bei Geburtstag während der Fahrt (auch im Überblick).
 - Import: Spalte „m/w/d/o“ wird als Geschlecht erkannt.
 
-### Neu in 0.4.2
+### Neu in 0.4.3
+
+- Checkliste: Knopf „… neue Standard-Schritte ergänzen“ fügt Punkte aus der aktuellen Standard-Checkliste, die in einer älteren Planung fehlen, als offen an passender Stelle ein. Erledigte und eigene Punkte bleiben unverändert.
+
+## Neu in 0.4.2
 
 - Teilnehmerliste für die Schulleitung passt bis etwa 4 Begleitpersonen und 40 SuS auf eine Seite (kompakteres Layout ab 30 Personen).
 - PDF „Zimmerliste zum Eintragen“: leere Liste je Jungen- und Mädchenzimmer mit Zimmernummer und Bettenzahl zum handschriftlichen Ausfüllen.

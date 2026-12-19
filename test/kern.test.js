@@ -366,3 +366,16 @@ test('Leere Zimmerliste zum Eintragen', () => {
   assert.equal((h.match(/<li><\/li>/g) || []).length, 7);
   assert.ok(!h.includes('Geheim') && !h.includes('Tom'));
 });
+
+test('Fehlende Standard-Schritte ergänzen', () => {
+  const f = V.neueFahrt('schnee');
+  f.checkliste[0].erledigt = true;
+  const weg = f.checkliste.splice(2, 2);
+  f.checkliste.push({ id: 'x', text: 'Eigener Schritt', ebene: 0, erledigt: false });
+  assert.equal(V.fehlendeSchritte(f).length, 2);
+  assert.equal(V.ergaenzeSchritte(f), 2);
+  assert.equal(f.checkliste[2].text, weg[0].text); assert.equal(f.checkliste[3].text, weg[1].text);
+  assert.ok(f.checkliste[0].erledigt && !f.checkliste[2].erledigt);
+  assert.equal(f.checkliste.at(-1).text, 'Eigener Schritt');
+  assert.equal(V.fehlendeSchritte(f).length, 0);
+});
