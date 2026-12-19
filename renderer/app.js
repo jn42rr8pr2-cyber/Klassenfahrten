@@ -261,7 +261,17 @@
       else obj[feld] = wert;
       if (feld === 'erledigt') obj.erledigtAm = wert ? heuteIso() : '';
     } catch (err) { fehler(err); }
-    geaendert(); render();
+    geaendert();
+    // Datumsfelder melden schon während der Tastatureingabe Änderungen (z. B. Jahr „2“).
+    // Neu zeichnen erst beim Verlassen des Feldes, sonst springt die Eingabe zurück.
+    if (el.type === 'date' && document.activeElement === el) { spaeterZeichnen = true; return; }
+    render();
+  });
+  let spaeterZeichnen = false;
+  $('#main').addEventListener('focusout', (e) => {
+    if (!spaeterZeichnen || e.target.type !== 'date') return;
+    spaeterZeichnen = false;
+    setTimeout(render, 0);
   });
   $('#main').addEventListener('click', (e) => {
     const b = e.target.closest('[data-a]'); if (!b) return;
