@@ -185,3 +185,20 @@ test('Geplante Ausgaben verändern die voraussichtliche Rückzahlung, nicht den 
   assert.deepEqual(ist.liste.map((z) => z.rueckzahlungCent), [5000, 5000, 5000]);
   assert.equal(ist.summeGeplant, 0);
 });
+
+test('Umfrage-Export (Sportart, Können als Fragetext) wird erkannt', () => {
+  const z = [['Name', 'Übermittelt', 'Q1: Welche Sportart möchtest du ausüben?', 'Q2: Wie gut ist dein Können in dieser Sportart?'],
+    ['Muster, Anna', '11/30/26 8:36', 'Ski', 'Anfänger/in'], ['Ben Probe', '11/30/26 8:37', 'Snowboard', 'Fortgeschrittene/r'], ['', '11/30/26 8:38', 'Ski', 'Anfänger/in']];
+  const r = I.zeilenZuSchuelern(z);
+  assert.equal(r.schueler.length, 2);
+  assert.deepEqual(r.schueler.map((s) => [s.nachname, s.sportart, s.koennen]), [['Muster', 'Ski', 'Anfänger'], ['Probe', 'Snowboard', 'Fortgeschritten']]);
+});
+
+test('Ausgaben nach Sportart verteilen', () => {
+  const f = fahrtMit(4);
+  f.schueler[0].sportart = 'Snowboard'; f.schueler[1].sportart = 'Snowboard'; f.schueler[2].sportart = 'Ski'; f.schueler[3].sportart = 'Ski';
+  f.schueler.forEach((s) => f.einzahlungen.push({ id: 'e' + s.id, schuelerId: s.id, betragCent: 10000 }));
+  f.rechnungen.push({ id: 'r', titel: 'Snowboardkurs', betragCent: 6000, fuer: 'Snowboard' });
+  const e = A.berechne(f);
+  assert.deepEqual(e.liste.map((z) => z.rueckzahlungCent), [7000, 7000, 10000, 10000]);
+});

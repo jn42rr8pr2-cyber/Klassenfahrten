@@ -55,6 +55,13 @@
         if (map[feld] === undefined && def.alias.includes(n)) { map[feld] = i; return; }
       }
     });
+    // Umfrage-Exporte: Fragetext enthält das Stichwort (z. B. „Q2: Wie gut ist dein Können …“)
+    kopf.forEach((h, i) => {
+      const n = norm(h);
+      if (Object.values(map).includes(i)) return;
+      if (map.koennen === undefined && n.includes('koennen')) map.koennen = i;
+      else if (map.sportart === undefined && (n.includes('sportart') || n.includes('skioder') || n.includes('snowboard'))) map.sportart = i;
+    });
     // „Name“ nicht nutzen, wenn es getrennte Spalten gibt
     if (map.nachname !== undefined && map.vorname !== undefined) delete map.name;
     return map;
@@ -105,6 +112,16 @@
     return '';
   }
 
+  // Können vereinheitlichen (Auswahl im Programm: Anfänger, Fortgeschritten, Könner)
+  function koennen(v) {
+    const n = norm(v);
+    if (!n) return '';
+    if (n.includes('anfaeng') || n.includes('beginn') || n.includes('nie')) return 'Anfänger';
+    if (n.includes('fortgeschritt') || n.includes('mittel')) return 'Fortgeschritten';
+    if (n.includes('koenn') || n.includes('experte') || n.includes('profi') || n.includes('sehrgut')) return 'Könner';
+    return String(v).trim();
+  }
+
   // Zeilen → Schülerobjekte (ohne id). Gibt { schueler, fehler, spalten } zurück.
   function zeilenZuSchuelern(zeilen) {
     const k = findeKopf(zeilen);
@@ -129,7 +146,7 @@
         geburtsdatum: datumIso(g(z, 'geburtsdatum')),
         geschlecht: geschlecht(g(z, 'geschlecht')),
         sportart: sportart(g(z, 'sportart')),
-        koennen: g(z, 'koennen'),
+        koennen: koennen(g(z, 'koennen')),
         groesse: zahl(g(z, 'groesse')),
         gewicht: zahl(g(z, 'gewicht')),
         schuhgroesse: zahl(g(z, 'schuhgroesse')),
