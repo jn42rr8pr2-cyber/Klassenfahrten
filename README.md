@@ -6,7 +6,9 @@ Weitere Fahrtarten kommen als eigene Reiter dazu (Vorlage in `src/vorlagen.js`, 
 - **Checkliste** der Planungsschritte (vorgegebene Liste, frei erweiterbar, Unterpunkte, Fälligkeit, Notiz)
 - **Teilnehmende**: einzeln anlegen oder per Excel/CSV einlesen (Spalten wie „Nachname“, „Vorname“, „Klasse“, „Geburtsdatum“ oder „Name“ = „Nachname, Vorname (Rufname)“; Skidaten wie „Schuhgröße“, „Größe“, „Gewicht“ werden erkannt)
 - **Abrechnung**: Einzahlungen, Rechnungen für alle oder einzelne SuS, Gutschriften/Zuschüsse, Belege (PDF/Bild). Gesamtkosten und Rück-/Nachzahlung je SuS. Ausgezahlt wird der größtmögliche Betrag, in der Kasse bleiben höchstens n−1 Cent (n = Personen).
-- **PDF-Export**: Teilnehmerliste für die Schulleitung (Stempel/Unterschrift), Teilnehmerdaten für die Reiseversicherung, für den Skiverleih (quer, mit Summen), Abrechnung.
+- **Zimmer**: Zimmer anlegen (Betten, Notiz), Teilnehmende zuteilen, PDF der Zimmeraufteilung.
+- **A1-Bescheinigung** (nur Auslandsfahrten): füllt das amtliche Formular „Anzeige zur Entsendung“ des DLZP SH (EU/EWR/Schweiz, Stand 06/2026, `vorlagen/A1-EU.pdf`) je Lehrkraft/Begleitperson aus. Dienststelle und Personen werden einmal für alle Fahrten gespeichert.
+- **PDF-Export**: Teilnehmerliste für die Schulleitung (Stempel/Unterschrift), Teilnehmerdaten für die Reiseversicherung, für den Skiverleih (quer, mit Summen), Teilnehmerliste nach Sportart (Ski/Snowboard), Zimmeraufteilung, Abrechnung.
 
 Installer: GitHub → Actions → „Installer bauen“ → Run workflow. Installer erscheinen nach Freigabe unter Releases.
 

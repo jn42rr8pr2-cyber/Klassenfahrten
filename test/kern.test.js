@@ -131,3 +131,34 @@ test('Reiter für alle Fahrten, ältere Dateien werden ergänzt', () => {
   assert.ok(p.fahrten.find((f) => f.art === 'estland').checkliste.some((c) => c.text === 'A1-Bescheinigung'));
   assert.ok(!p.fahrten.find((f) => f.art === 'berlin').checkliste.some((c) => c.text === 'A1-Bescheinigung'));
 });
+
+test('A1-Formular wird ausgefüllt', async () => {
+  const fs = require('fs');
+  const { PDFDocument } = require('pdf-lib');
+  const A1 = require('../src/a1');
+  const buf = await A1.fuelle(fs.readFileSync(require('path').join(__dirname, '..', 'vorlagen', 'A1-EU.pdf')), {
+    dst: { bezeichnung: 'Schule', unterzeichner: 'Max Muster' },
+    person: { name: 'Muster', vorname: 'Erika', geburtsdatum: '1985-03-02', verhaeltnis: 'beamte', kv: 'gesetzlich', kvName: 'AOK' },
+    fahrt: { von: '2027-01-16', bis: '2027-01-23' }, einsatz: { staat: 'Österreich' }, ortDatum: 'Lütjenburg, 17.12.2026'
+  });
+  const f = (await PDFDocument.load(buf)).getForm();
+  assert.equal(f.getTextField(A1.F.p.name).getText(), 'Muster');
+  assert.equal(f.getTextField(A1.F.p.geburtsdatum).getText(), '02.03.1985');
+  assert.equal(f.getTextField(A1.F.einsatz[0].staat).getText(), 'Österreich');
+  assert.equal(f.getTextField(A1.F.p.kvName).getText(), 'AOK');
+  assert.ok(f.getCheckBox(A1.F.cb.beamte).isChecked());
+  assert.ok(f.getCheckBox(A1.F.cb.andereTaetigkeit + 'nein').isChecked());
+  assert.equal(f.getTextField(A1.F.druckname).getText(), 'MAX MUSTER');
+});
+
+test('Zimmer- und Sportart-PDF', () => {
+  const plan = V.neuerPlan(); const f = plan.fahrten[0];
+  f.zimmer = [{ id: 'z1', name: '7', betten: '4' }];
+  f.schueler.push({ id: 'a', nachname: 'Ski', vorname: 'A', teilnahme: 'ja', sportart: 'Ski', zimmerId: 'z1' },
+    { id: 'b', nachname: 'Board', vorname: 'B', teilnahme: 'ja', sportart: 'Snowboard' });
+  const z = P.zimmer(plan, f);
+  assert.ok(z.includes('Zimmer 7') && z.includes('Noch ohne Zimmer'));
+  const nurBoard = P.sportarten(plan, f, 'Snowboard');
+  assert.ok(nurBoard.includes('Board') && !nurBoard.includes('>Ski<'));
+  assert.ok(P.sportarten(plan, f, '').includes('page-break-before'));
+});

@@ -49,15 +49,15 @@
 
   // Reihenfolge = Reihenfolge der Reiter
   const FAHRTARTEN = {
-    schnee: { name: 'Schneefahrt', checkliste: CHECKLISTE_SCHNEE, ski: true, veranstalter: 'Klühspies' },
+    schnee: { name: 'Schneefahrt', checkliste: CHECKLISTE_SCHNEE, ski: true, ausland: true, veranstalter: 'Klühspies' },
     trappenkamp: { name: 'Trappenkamp', checkliste: checklisteAllgemein(false) },
     schwerin: { name: 'Schwerin', checkliste: checklisteAllgemein(false) },
     berlin: { name: 'Berlin', checkliste: checklisteAllgemein(false) },
-    studienfahrt: { name: 'Studienfahrt', checkliste: checklisteAllgemein(true) },
+    studienfahrt: { name: 'Studienfahrt', checkliste: checklisteAllgemein(true), ausland: true },
     trier: { name: 'Trier', checkliste: checklisteAllgemein(false) },
-    frankreich: { name: 'Frankreich', checkliste: checklisteAllgemein(true) },
-    daenemark: { name: 'Dänemark', checkliste: checklisteAllgemein(true) },
-    estland: { name: 'Estland', checkliste: checklisteAllgemein(true) }
+    frankreich: { name: 'Frankreich', checkliste: checklisteAllgemein(true), ausland: true },
+    daenemark: { name: 'Dänemark', checkliste: checklisteAllgemein(true), ausland: true },
+    estland: { name: 'Estland', checkliste: checklisteAllgemein(true), ausland: true }
   };
 
   function neueFahrt(art) {
@@ -73,12 +73,14 @@
       checkliste: v.checkliste.map(([text, ebene]) => ({ id: neueId('c'), text, ebene: ebene || 0, erledigt: false, erledigtAm: '', faellig: '', notiz: '' })),
       schueler: [],
       einzahlungen: [],
-      rechnungen: []
+      rechnungen: [],
+      zimmer: [],
+      a1: { einsatz: { bezeichnung: '', strasse: '', plzOrt: '', staat: '' }, personIds: [] }
     };
   }
 
   function neuerPlan() {
-    return ergaenzeFahrten({ format: 'klassenfahrten', version: 1, schule: 'Gymnasium Lütjenburg', lehrkraft: '', fahrten: [], aktiv: null });
+    return ergaenzeFahrten({ format: 'klassenfahrten', version: 1, schule: 'Gymnasium Lütjenburg', lehrkraft: '', dienststelle: { bezeichnung: 'Gymnasium Lütjenburg', ort: 'Lütjenburg' }, lehrkraefte: [], fahrten: [], aktiv: null });
   }
 
   // Fehlende Fahrtarten als Reiter ergänzen (auch in älteren Dateien), Reihenfolge wie FAHRTARTEN.

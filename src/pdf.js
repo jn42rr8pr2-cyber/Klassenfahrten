@@ -113,6 +113,38 @@
     return seite('Abrechnung', plan, fahrt, inhalt);
   }
 
-  const api = { teilnehmerliste, versicherung, skimaterial, abrechnung, esc, dat };
+  // 5. Zimmeraufteilung
+  function zimmer(plan, fahrt) {
+    const tn = teilnehmende(fahrt);
+    const zi = fahrt.zimmer || [];
+    const block = (titel, liste, info) => `<div class="zi"><div class="zikopf"><b>${esc(titel)}</b><span>${info}</span></div>
+      <ol>${liste.map((s) => `<li>${esc(s.nachname)}, ${esc(s.vorname)}${s.klasse ? ` <span class="kl">(${esc(s.klasse)})</span>` : ''}</li>`).join('')}</ol></div>`;
+    const bloecke = zi.map((z) => {
+      const l = tn.filter((s) => s.zimmerId === z.id);
+      return block(`Zimmer ${z.name}`, l, `${l.length}${z.betten ? ' / ' + esc(z.betten) : ''} Betten${z.notiz ? ' · ' + esc(z.notiz) : ''}`);
+    });
+    const ohne = tn.filter((s) => !zi.some((z) => z.id === s.zimmerId));
+    if (ohne.length) bloecke.push(block('Noch ohne Zimmer', ohne, String(ohne.length)));
+    const css = `<style>.zigrid{display:grid;grid-template-columns:1fr 1fr;gap:4mm}.zi{border:0.6pt solid #888;border-radius:2mm;padding:2mm 3mm;page-break-inside:avoid}
+      .zikopf{display:flex;justify-content:space-between;border-bottom:0.6pt solid #ccc;margin-bottom:1mm}.zikopf span{color:#555;font-size:9pt}.zi ol{margin:1mm 0 0;padding-left:6mm}.kl{color:#666;font-size:9pt}</style>`;
+    return seite('Zimmeraufteilung', plan, fahrt, `${css}<div class="zigrid">${bloecke.join('')}</div>`);
+  }
+
+  // 6. Gruppenliste nach Sportart (Ski / Snowboard), je Sportart eine Seite
+  function sportarten(plan, fahrt, nur) {
+    const tn = teilnehmende(fahrt);
+    const arten = nur ? [nur] : ['Ski', 'Snowboard'];
+    const seiten = arten.map((a, i) => {
+      const l = a === 'ohne' ? tn.filter((s) => !s.sportart) : tn.filter((s) => s.sportart === a);
+      const zeilen = l.map((s, j) => `<tr><td class="nr">${j + 1}</td><td>${esc(s.nachname)}</td><td>${esc(s.vorname)}</td><td>${esc(s.klasse)}</td><td>${esc(s.koennen)}</td><td></td></tr>`).join('');
+      return `<div style="${i ? 'page-break-before:always' : ''}"><h2 style="font-size:13pt;margin:0 0 2mm">${a === 'ohne' ? 'Ohne Angabe' : esc(a)} – ${l.length} Teilnehmende</h2>
+        <table><thead><tr><th class="nr">Nr.</th><th>Nachname</th><th>Vorname</th><th>Klasse</th><th>Können</th><th style="width:35%">Notiz / Gruppe</th></tr></thead><tbody>${zeilen}</tbody></table></div>`;
+    });
+    const ohne = tn.filter((s) => !s.sportart).length;
+    const titel = nur && nur !== 'ohne' ? `Teilnehmerliste ${nur}` : 'Teilnehmerliste nach Sportart';
+    return seite(titel, plan, fahrt, seiten.join('') + (!nur && ohne ? `<p class="hinweis">${ohne} Teilnehmende ohne Angabe zur Sportart sind nicht enthalten.</p>` : ''));
+  }
+
+  const api = { teilnehmerliste, versicherung, skimaterial, abrechnung, zimmer, sportarten, esc, dat };
   if (typeof module !== 'undefined' && module.exports) module.exports = api; else root.KfPdf = api;
 })(typeof window !== 'undefined' ? window : globalThis);

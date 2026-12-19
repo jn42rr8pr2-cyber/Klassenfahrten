@@ -236,4 +236,19 @@ handle('export-pdf', async (html, baseName) => {
   return merke(r.filePath);
 });
 
+// ---------- A1-Bescheinigung (amtliches Formular ausfüllen) ----------
+const str = (o) => Object.fromEntries(Object.entries(o && typeof o === 'object' ? o : {}).map(([k, v]) => [k, typeof v === 'string' ? v.slice(0, 200) : '']));
+handle('a1-pdf', async (d, baseName) => {
+  const daten = { dst: str(d.dst), person: str(d.person), fahrt: str(d.fahrt), einsatz: str(d.einsatz), ortDatum: String(d.ortDatum || '').slice(0, 100) };
+  const name = String(baseName || 'A1-Bescheinigung').replace(/[\\/:*?"<>|]/g, '_');
+  const r = await dialog.showSaveDialog(win, {
+    title: 'A1-Bescheinigung speichern', defaultPath: path.join(app.getPath('downloads'), `${name}.pdf`),
+    filters: [{ name: 'PDF', extensions: ['pdf'] }]
+  });
+  if (r.canceled || !r.filePath) return null;
+  const pdf = await require('./src/a1').fuelle(fs.readFileSync(path.join(__dirname, 'vorlagen', 'A1-EU.pdf')), daten);
+  fs.writeFileSync(r.filePath, pdf);
+  return merke(r.filePath);
+});
+
 handle('show-file', async (f) => { if (!gespeichert.has(f) && f !== planPfad()) return false; shell.showItemInFolder(f); return true; });
