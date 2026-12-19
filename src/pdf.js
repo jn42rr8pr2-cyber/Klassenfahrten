@@ -214,7 +214,7 @@
       return `<section class="brief">
         <div class="kopf"><div><div class="schule">${esc(d.bezeichnung || plan.schule || '')}</div><div class="adr">${[d.strasse, d.plzOrt].filter(Boolean).map(esc).join(' · ')}</div></div><div class="adr" style="text-align:right">${esc(opt.datum || '')}</div></div>
         <h1>${esc(opt.titel || '')}</h1>
-        <p>Liebe Eltern von ${esc(kind)},</p>
+        <p>Liebe Eltern von ${esc(s.vorname || kind)},</p>
         <p>ich hoffe, ${esc(s.vorname || 'Ihr Kind')} hat die ${esc(fahrt.name)} genauso genossen wie wir! Inzwischen liegen alle Rechnungen vor, sodass ich Ihnen heute die Abrechnung schicken kann. Für ${esc(s.vorname || 'Ihr Kind')} sind folgende Kosten entstanden:</p>
         ${opt.vorlaeufig ? '<p class="hinweis">Vorläufige Abrechnung: einzelne Rechnungen stehen noch aus.</p>' : ''}
         <table class="kosten"><tbody>${b.posten.map((p) => zeile(p.titel, p.cent)).join('')}${zeile('Gesamtkosten', b.kostenCent, true)}
