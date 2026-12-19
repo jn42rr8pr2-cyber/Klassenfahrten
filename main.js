@@ -65,17 +65,30 @@ const MAX_PLAN = 300e6;
 let stand = null;
 const pruefsumme = (pfad) => (fs.existsSync(pfad) ? require('crypto').createHash('sha256').update(fs.readFileSync(pfad)).digest('hex') : null);
 
+// Sicherung und Zwischendatei liegen im Programmordner, nicht neben der Planung: Cloud-Ordner (iCloud, OneDrive)
+// legen sonst bei jedem Speichern Konfliktkopien an („… .kfp 2.bak“).
+function sicherungsPfad(pfad) {
+  const h = require('crypto').createHash('sha256').update(path.resolve(pfad).toLowerCase()).digest('hex').slice(0, 10);
+  const dir = path.join(app.getPath('userData'), 'Sicherungen');
+  fs.mkdirSync(dir, { recursive: true });
+  return path.join(dir, `${path.basename(pfad, '.kfp').replace(/[^\w.-]+/g, '_')}-${h}.kfp`);
+}
 function schreibe(pfad, plan, erzwingen) {
   if (!sk) throw new Error('Keine Datei entsperrt.');
   if (!erzwingen && pfad === planPfad() && stand && pruefsumme(pfad) !== stand) {
     const e = new Error('Die Datei wurde inzwischen auf einem anderen Gerät geändert.'); e.code = 'KONFLIKT'; throw e;
   }
   const buf = K.verschluesseln(plan, sk);
-  const tmp = pfad + '.tmp';
+  const sich = sicherungsPfad(pfad);
   fs.mkdirSync(path.dirname(pfad), { recursive: true });
-  fs.writeFileSync(tmp, buf);
-  if (fs.existsSync(pfad)) fs.copyFileSync(pfad, pfad + '.bak');   // vorige Fassung als Sicherung
-  fs.renameSync(tmp, pfad);
+  // 1. neue Fassung vollständig lokal schreiben und prüfen, 2. vorige Fassung sichern, 3. Datei in einem Schritt überschreiben
+  fs.writeFileSync(sich + '.neu', buf);
+  if (!fs.readFileSync(sich + '.neu').equals(buf)) throw new Error('Speichern fehlgeschlagen (Zwischendatei fehlerhaft).');
+  if (fs.existsSync(pfad)) fs.copyFileSync(pfad, sich + '.bak');
+  fs.writeFileSync(pfad, buf);
+  fs.rmSync(sich + '.neu', { force: true });
+  // alte Sicherung neben der Datei (bis 0.3.4) entfernen
+  try { if (fs.existsSync(pfad + '.bak')) fs.rmSync(pfad + '.bak', { force: true }); } catch { /* egal */ }
   stand = require('crypto').createHash('sha256').update(buf).digest('hex');
   return pfad;
 }
@@ -164,8 +177,7 @@ handle('passwort-aendern', async (alt, neu, plan) => {
   K.entschluesseln(fs.readFileSync(planPfad()), alt);   // prüft das alte Passwort
   sk = K.neuerSchluessel(neu);
   schreibe(planPfad(), plan);
-  const bak = planPfad() + '.bak';
-  if (fs.existsSync(bak)) fs.rmSync(bak, { force: true });  // Sicherung mit altem Passwort entfernen
+  fs.rmSync(sicherungsPfad(planPfad()) + '.bak', { force: true });  // Sicherung mit altem Passwort entfernen
   return true;
 });
 

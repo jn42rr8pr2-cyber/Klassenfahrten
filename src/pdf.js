@@ -5,7 +5,7 @@
   const heute = () => { const d = new Date(); return `${String(d.getDate()).padStart(2, '0')}.${String(d.getMonth() + 1).padStart(2, '0')}.${d.getFullYear()}`; };
   const zeitraum = (f) => (f.von || f.bis ? `${dat(f.von)} – ${dat(f.bis)}` : '');
   const sortiert = (liste) => [...liste].sort((a, b) => (a.nachname || '').localeCompare(b.nachname || '', 'de') || (a.vorname || '').localeCompare(b.vorname || '', 'de'));
-  const GESCHLECHT = { m: 'm', w: 'w', d: 'd' };
+  const GESCHLECHT = { m: 'm', w: 'w', d: 'd', o: 'o' };
 
   const CSS = `
     @page { size: A4; margin: 14mm 12mm 16mm; }
@@ -95,7 +95,7 @@
 
   // 4. Abrechnung (Übersicht)
   function abrechnung(plan, fahrt, erg, A) {
-    const r = fahrt.rechnungen.map((x) => `<tr><td>${dat(x.datum)}</td><td>${esc(x.titel)}${x.gutschrift ? ' (Gutschrift)' : ''}${x.geplant ? ' <i>(geplant, noch ohne Rechnung)</i>' : ''}</td><td>${x.fuer === 'einzeln' ? `${(x.schuelerIds || []).length} SuS` : x.fuer && x.fuer !== 'alle' ? `alle ${esc(x.fuer)}` : 'alle'}</td><td class="n">${A.euro((x.gutschrift ? -1 : 1) * x.betragCent)}</td></tr>`).join('');
+    const r = fahrt.rechnungen.map((x) => `<tr><td>${dat(x.datum)}</td><td>${esc(x.titel)}${x.gutschrift ? ' (Gutschrift)' : ''}${x.geplant ? ' <i>(geplant, noch ohne Rechnung)</i>' : ''}</td><td>${x.fuer === 'einzeln' ? `${(x.schuelerIds || []).length} SuS${x.jeSus ? ` je ${A.euro(x.betragCent)}` : ''}` : x.fuer === 'individuell' ? `eigener Betrag je SuS (${Object.values(x.betraege || {}).filter(Boolean).length})` : x.fuer && x.fuer !== 'alle' ? `alle ${esc(x.fuer)}` : 'alle'}</td><td class="n">${A.euro((x.gutschrift ? -1 : 1) * A.gesamtCent(x, fahrt))}</td></tr>`).join('');
     const p = sortiert(erg.liste.map((z) => ({ ...z.schueler, _z: z }))).map((s, i) => {
       const z = s._z;
       return `<tr><td class="nr">${i + 1}</td><td>${esc(s.nachname)}, ${esc(s.vorname)}</td><td class="n">${A.euro(z.einzahlungCent)}</td><td class="n">${A.euro(z.kostenCent)}</td>

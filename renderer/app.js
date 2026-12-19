@@ -32,7 +32,7 @@
   function geaendert() {
     $('#speicherStatus').textContent = 'Ungespeicherte Änderungen …';
     clearTimeout(speicherTimer);
-    speicherTimer = setTimeout(speichern, 700);
+    speicherTimer = setTimeout(speichern, 3000); // seltener speichern schont Cloud-Ordner; beim Verlassen des Fensters sofort
   }
   async function speichern(erzwingen) {
     speicherTimer = null;
@@ -72,7 +72,13 @@
       else if (r.passwort) { plan = null; $('#main').innerHTML = ''; await api('sperren'); zeigeSperre('passwort', `Datei: ${pfad}`); }
     } catch (e) { fehler(e); }
   };
-  window.addEventListener('beforeunload', () => { if (speicherTimer) { clearTimeout(speicherTimer); speichern(); } });
+  // Fenster schließen: ausstehende Änderungen erst speichern, dann schließen
+  window.addEventListener('beforeunload', (e) => {
+    if (!speicherTimer && !speichertGerade) return;
+    e.returnValue = false;
+    clearTimeout(speicherTimer); speicherTimer = null;
+    Promise.resolve(speichertGerade ? new Promise((r) => setTimeout(r, 300)) : speichern()).catch(() => {}).finally(() => window.close());
+  });
   window.addEventListener('blur', () => { if (speicherTimer) { clearTimeout(speicherTimer); speichern(); } });
 
   // ---------- Start / Sperre ----------
@@ -264,6 +270,7 @@
     try {
       if (el.dataset.typ === 'cent') wert = A.zuCent(wert);
       if (feld === 'iban') wert = A.ibanFormat(wert);
+      if (feld === 'fuer' && wert === 'einzeln' && obj.jeSus === undefined) obj.jeSus = true; // neu: Betrag gilt je SuS
       if (feld.includes('.')) { const [a, b] = feld.split('.'); obj[a] = obj[a] || {}; obj[a][b] = wert; }
       else obj[feld] = wert;
       if (feld === 'erledigt') obj.erledigtAm = wert ? heuteIso() : '';
@@ -330,6 +337,7 @@
             <div><b>${A.euro(erg.kasse)}</b><span>Kassenstand</span></div>
           </div>
           <div class="balken"><div style="width:${f.checkliste.length ? Math.round(100 * erl / f.checkliste.length) : 0}%"></div></div>
+          ${(() => { const g = A.teilnehmende(f).filter((s) => geburtstagAufFahrt(s.geburtsdatum, f)); return g.length ? `<h2 style="margin-top:14px">🎂 Geburtstage auf der Fahrt</h2><ul class="naechste">${g.map((s) => { const d = geburtstagAufFahrt(s.geburtsdatum, f); return `<li>${esc(name(s))} <span class="muted">· ${P.dat(d)}, wird ${Number(d.slice(0, 4)) - Number(s.geburtsdatum.slice(0, 4))}</span></li>`; }).join('')}</ul>` : ''; })()}
           ${naechste.length ? `<h2 style="margin-top:14px">Als Nächstes</h2><ul class="naechste">${naechste.map((c) => `<li>${esc(c.text)}${c.faellig ? ` <span class="muted">· bis ${P.dat(c.faellig)}</span>` : ''}</li>`).join('')}</ul>` : '<p class="ok-box">Alle Schritte erledigt.</p>'}
         </div>
       </div>
@@ -365,6 +373,18 @@
     </div>`;
   }
 
+  // Geburtstag während der Fahrt? Liefert das Datum (ISO) oder ''.
+  function geburtstagAufFahrt(geb, f) {
+    if (!geb || !f.von) return '';
+    const bis = f.bis || f.von;
+    for (let j = Number(f.von.slice(0, 4)); j <= Number(bis.slice(0, 4)); j++) {
+      const d = `${j}${geb.slice(4)}`;
+      if (d >= f.von && d <= bis) return d;
+    }
+    return '';
+  }
+  const torte = (s, f) => { const d = geburtstagAufFahrt(s.geburtsdatum, f); return d ? ` <span class="gebtag" title="Hat am ${P.dat(d)} Geburtstag (wird ${Number(d.slice(0, 4)) - Number(s.geburtsdatum.slice(0, 4))})">🎂</span>` : ''; };
+
   // ---------- Teilnehmende ----------
   const KOENNEN = ['', 'Anfänger', 'Fortgeschritten', 'Könner'];
   function teilnehmende() {
@@ -380,8 +400,9 @@
         <td>${inp(s, 'nachname', 's-nn-' + s.id)}</td>
         <td>${inp(s, 'vorname', 's-vn-' + s.id)}</td>
         <td class="k">${inp(s, 'klasse', 's-kl-' + s.id)}</td>
-        <td><input type="date" data-f="geburtsdatum" data-fk="s-gb-${esc(s.id)}" value="${esc(s.geburtsdatum)}"></td>
-        <td>${sel(s, 'geschlecht', [['', '–'], ['w', 'w'], ['m', 'm'], ['d', 'd']], 's-g-' + s.id)}</td>
+        <td class="nowrap"><input type="date" data-f="geburtsdatum" data-fk="s-gb-${esc(s.id)}" value="${esc(s.geburtsdatum)}">${torte(s, f)}</td>
+        <td class="z muted">${alterAm(s.geburtsdatum)}</td>
+        <td>${sel(s, 'geschlecht', [['', '–'], ['w', 'w'], ['m', 'm'], ['d', 'd'], ['o', 'o']], 's-g-' + s.id)}</td>
         <td>${sel(s, 'teilnahme', [['offen', 'offen'], ['ja', 'fährt mit'], ['nein', 'fährt nicht']], 's-t-' + s.id)}</td>
         ${ski ? `<td>${sel(s, 'sportart', [['', '–'], ['Ski', 'Ski'], ['Snowboard', 'Snowboard']], 's-sp-' + s.id)}</td>
         <td>${sel(s, 'koennen', KOENNEN.map((k) => [k, k || '–']), 's-ko-' + s.id)}</td>
@@ -404,7 +425,7 @@
         <div class="spacer"></div>
         <button data-a="alleJa" title="Alle mit Status „offen“ auf „fährt mit“ setzen">Offene → fährt mit</button>
       </div>
-      ${f.schueler.length ? `<div class="tabwrap"><table class="edit sus"><thead><tr><th>Nachname</th><th>Vorname</th><th>Klasse</th><th>Geburtsdatum</th><th>G.</th><th>Teilnahme</th>
+      ${f.schueler.length ? `<div class="tabwrap"><table class="edit sus"><thead><tr><th>Nachname</th><th>Vorname</th><th>Klasse</th><th>Geburtsdatum</th><th title="aktuelles Alter">Alter</th><th>G.</th><th>Teilnahme</th>
         ${ski ? '<th>Sportart</th><th>Können</th><th>Größe cm</th><th>Gew. kg</th><th>Schuh</th><th>Kopf cm</th><th title="Ski bzw. Snowboard leihen">Ski/Board</th><th title="Schuhe leihen">Schuhe</th><th title="Stöcke leihen">Stöcke</th><th title="Helm leihen">Helm</th>' : ''}
         <th title="vegetarisch">veget.</th><th>vegan</th><th>Essen (Hinweise)</th><th></th></tr></thead><tbody>${zeilen}</tbody></table></div>`
         : '<p class="muted">Noch keine Schülerinnen und Schüler. Lege sie einzeln an oder lies eine Excel-/CSV-Liste ein (Spalten z. B. „Nachname“, „Vorname“, „Klasse“, „Geburtsdatum“ oder „Name“ im Format „Nachname, Vorname“).</p>'}
@@ -477,6 +498,14 @@
       <div class="card zuteilung"><h2>Zuteilung</h2>${tn.length ? `<table>${tn.map((s) => `<tr class="${s.zimmerId && f.zimmer.some((z) => z.id === s.zimmerId) ? '' : 'offen'}"><td>${esc(name(s))}</td><td>${opt(s)}</td></tr>`).join('')}</table>` : '<p class="muted">Keine Teilnehmenden.</p>'}</div></div>`;
   }
   $('#main').addEventListener('change', (e) => {
+    const el = e.target;
+    if (!el.dataset.indiv) return;
+    const r = fahrt().rechnungen.find((x) => x.id === el.dataset.indiv);
+    if (!r) return;
+    try { r.betraege ||= {}; const c = A.zuCent(el.value); if (c) r.betraege[el.dataset.sid] = c; else delete r.betraege[el.dataset.sid]; } catch (err) { fehler(err); }
+    geaendert(); render();
+  });
+  $('#main').addEventListener('change', (e) => {
     if (e.target.dataset.a2 !== 'zuweisen') return;
     const s = fahrt().schueler.find((x) => x.id === e.target.dataset.sid);
     if (s) { s.zimmerId = e.target.value; geaendert(); render(); }
@@ -487,10 +516,52 @@
     const ski = (V.FAHRTARTEN[fahrt().art] || {}).ski;
     const tn = A.teilnehmende(fahrt());
     // Ski/Snowboard wählt man unter „einzelne SuS“ per Schnellauswahl; ältere Einträge mit „alle Ski“ bleiben lesbar
-    const opts = [['alle', 'alle Teilnehmenden'], ['einzeln', 'einzelne SuS'], ...(ski ? A.FUER_SPORT.filter((sp) => x.fuer === sp).map((sp) => [sp, `alle ${sp} (${tn.filter((s) => s.sportart === sp).length})`]) : [])];
+    const opts = [['alle', 'alle Teilnehmenden'], ['einzeln', 'einzelne SuS'], ['individuell', 'eigener Betrag je SuS'], ...(ski ? A.FUER_SPORT.filter((sp) => x.fuer === sp).map((sp) => [sp, `alle ${sp} (${tn.filter((s) => s.sportart === sp).length})`]) : [])];
     if (x.fuer && !opts.some(([v]) => v === x.fuer)) opts.push([x.fuer, x.fuer]);
     const akt = x.fuer || 'alle';
     return `<select data-f="fuer" data-fk="r-f-${esc(x.id)}">${opts.map(([v, t]) => `<option value="${esc(v)}" ${akt === v ? 'selected' : ''}>${esc(t)}</option>`).join('')}</select>`;
+  }
+
+  // Zelle „für“ einer Rechnung/geplanten Ausgabe (mit Zusatzfeldern je nach Art)
+  function fuerZelle(x) {
+    const f = fahrt();
+    const n = (x.schuelerIds || []).length;
+    if (x.fuer === 'einzeln') {
+      return `${fuerSel(x)} <button class="link" data-a="rechSus">${n ? `${n} SuS` : 'SuS wählen …'}</button>
+        <label class="check small" title="an: jede gewählte Person zahlt den vollen Betrag; aus: Betrag wird geteilt"><input type="checkbox" data-f="jeSus" data-fk="r-js-${esc(x.id)}" ${x.jeSus ? 'checked' : ''}> je SuS</label>
+        ${x.jeSus && n ? `<span class="muted small">= ${A.euro(x.betragCent * n)}</span>` : ''}`;
+    }
+    if (x.fuer === 'individuell') {
+      const summe = A.summeIndividuell(x, f);
+      const anz = Object.values(x.betraege || {}).filter(Boolean).length;
+      const diff = !x.geplant && x.betragCent ? x.betragCent - summe : 0;
+      return `${fuerSel(x)} <button class="link" data-a="indivSetzen">Beträge setzen …</button>
+        <div class="small ${diff ? 'warn' : 'muted'}">${anz} SuS, Summe ${A.euro(summe)}${!x.geplant && x.betragCent ? (diff ? ` · Differenz zur Rechnung ${A.euro(diff)}` : ' · stimmt mit der Rechnung überein ✓') : ''}</div>`;
+    }
+    return fuerSel(x);
+  }
+  // Betragsfeld: bei „eigener Betrag je SuS“ ohne Rechnung ist der Betrag die Summe der Einzelbeträge
+  function betragZelle(x) {
+    if (x.fuer === 'individuell' && x.geplant) return `<td class="z"><input value="${A.euro(A.summeIndividuell(x, fahrt()), true)}" disabled title="Summe der Einzelbeträge (Spalte in „Je Schüler/in“)"></td>`;
+    const titel = x.fuer === 'individuell' ? 'Betrag der Gesamtrechnung' : x.fuer === 'einzeln' && x.jeSus ? 'Betrag je Schüler/in' : '';
+    return `<td class="z"><input data-f="betragCent" data-typ="cent" data-fk="r-b-${esc(x.id)}" value="${A.euro(x.betragCent, true)}" ${titel ? `title="${titel}"` : ''}></td>`;
+  }
+
+  function indivSetzen(x) {
+    const f = fahrt();
+    const ski = (V.FAHRTARTEN[f.art] || {}).ski;
+    dialog(`„${x.titel || 'Posten'}“: Betrag je SuS setzen`, `
+      <label>Betrag je Schüler/in (€) <input name="betrag" placeholder="z. B. 45,00"></label>
+      <label>für <select name="wer"><option value="alle">alle Teilnehmenden</option>${ski ? '<option value="Ski">alle Skifahrer/innen</option><option value="Snowboard">alle Snowboarder/innen</option><option value="brett">alle, die Ski/Board leihen</option>' : ''}<option value="leer">nur SuS ohne Betrag</option></select></label>
+      <p class="muted small">Einzelne Beträge änderst du danach direkt in der Spalte „${esc(x.titel || 'Posten')}“ unter „Je Schüler/in“.</p>`,
+    [['Abbrechen'], ['Setzen', 'primary', (d) => {
+      const c = A.zuCent(d.betrag);
+      const tn = A.teilnehmende(f);
+      x.betraege ||= {};
+      const wer = tn.filter((s) => d.wer === 'alle' || (d.wer === 'brett' ? (s.material || {}).brett : d.wer === 'leer' ? !x.betraege[s.id] : s.sportart === d.wer));
+      for (const s of wer) x.betraege[s.id] = c;
+      geaendert(); render(); toast(`${wer.length} Beträge gesetzt.`);
+    }]]);
   }
 
   function abrechnung() {
@@ -511,9 +582,8 @@
       return `<tr data-obj="rech" data-id="${esc(x.id)}">
         <td><input type="date" data-f="datum" data-fk="r-d-${esc(x.id)}" value="${esc(x.datum)}" title="erwartet am"></td>
         <td>${inp(x, 'titel', 'r-t-' + x.id, 'placeholder="z. B. Eintritt Therme"')}</td>
-        <td class="z"><input data-f="betragCent" data-typ="cent" data-fk="r-b-${esc(x.id)}" value="${A.euro(x.betragCent, true)}"></td>
-        <td>${fuerSel(x)}
-          ${x.fuer === 'einzeln' ? `<button class="link" data-a="rechSus">${n ? `${n} SuS` : 'SuS wählen …'}</button>` : ''}</td>
+        ${betragZelle(x)}
+        <td>${fuerZelle(x)}</td>
         <td class="cb"><input type="checkbox" data-f="gutschrift" data-fk="r-g-${esc(x.id)}" ${x.gutschrift ? 'checked' : ''} title="erwartete Gutschrift/Zuschuss"></td>
         <td class="nowrap"><button class="mini" data-a="planIstDa" title="Rechnung ist eingegangen: in die Rechnungen verschieben">✓ Rechnung liegt vor</button></td>
         <td><button class="mini" data-a="rechLoeschen" title="löschen">✕</button></td>
@@ -524,19 +594,20 @@
       return `<tr data-obj="rech" data-id="${esc(x.id)}">
         <td><input type="date" data-f="datum" data-fk="r-d-${esc(x.id)}" value="${esc(x.datum)}"></td>
         <td>${inp(x, 'titel', 'r-t-' + x.id, 'placeholder="z. B. Busunternehmen"')}</td>
-        <td class="z"><input data-f="betragCent" data-typ="cent" data-fk="r-b-${esc(x.id)}" value="${A.euro(x.betragCent, true)}"></td>
-        <td>${fuerSel(x)}
-          ${x.fuer === 'einzeln' ? `<button class="link" data-a="rechSus">${n ? `${n} SuS` : 'SuS wählen …'}</button>` : ''}</td>
+        ${betragZelle(x)}
+        <td>${fuerZelle(x)}</td>
         <td class="cb"><input type="checkbox" data-f="gutschrift" data-fk="r-g-${esc(x.id)}" ${x.gutschrift ? 'checked' : ''} title="Gutschrift/Zuschuss (verringert die Kosten)"></td>
         <td class="nowrap">${x.beleg ? `<button class="link" data-a="belegSpeichern" title="Beleg speichern">📎 ${esc(x.beleg.name)}</button> <button class="mini" data-a="belegWeg" title="Beleg entfernen">✕</button>` : '<button class="mini" data-a="belegLaden">Beleg …</button>'}</td>
         <td><button class="mini" data-a="rechLoeschen" title="löschen">✕</button></td>
       </tr>`;
     }).join('');
+    const indivPosten = f.rechnungen.filter((r) => r.fuer === 'individuell');
     const ergZeilen = [...erg.liste].sort((a, b) => sortName(a.schueler, b.schueler)).map((z) => `
       <tr><td>${esc(name(z.schueler))}${z.schueler.teilnahme !== 'ja' ? ' <span class="muted small">(fährt nicht mit)</span>' : ''}</td>
       <td class="z">${A.euro(z.einzahlungCent)}</td>
       <td class="z muted">${A.euro(z.gemeinsamCent)}</td>
       <td class="z muted">${A.euro(z.einzelnCent)}</td>
+      ${indivPosten.map((r) => `<td class="z"><input class="indiv" data-indiv="${esc(r.id)}" data-sid="${esc(z.schueler.id)}" data-fk="iv-${esc(r.id)}-${esc(z.schueler.id)}" value="${(r.betraege || {})[z.schueler.id] ? A.euro(r.betraege[z.schueler.id], true) : ''}" placeholder="0,00"></td>`).join('')}
       <td class="z"><b>${A.euro(z.kostenCent)}</b></td>
       <td class="z ${z.rueckzahlungCent < 0 ? 'neg' : 'pos'}">${z.rueckzahlungCent >= 0 ? A.euro(z.rueckzahlungCent) : ''}</td>
       <td class="z neg">${z.rueckzahlungCent < 0 ? A.euro(-z.rueckzahlungCent) : ''}</td>
@@ -558,7 +629,7 @@
       <div class="card">
         <div class="toolbar"><h2 style="margin:0">Rechnungen</h2><div class="spacer"></div><button data-a="rechNeu" class="primary">+ Rechnung</button></div>
         <table class="edit"><thead><tr><th>Datum</th><th>Posten</th><th class="z">Betrag €</th><th>für</th><th title="Gutschrift/Zuschuss">Gutschr.</th><th>Beleg</th><th></th></tr></thead><tbody>${rech}</tbody></table>
-        <p class="muted small">Summe: <b>${A.euro(erg.summeRechnungen)}</b> · Rechnungen „für alle“ (bzw. „alle Ski“/„alle Snowboard“) werden gleichmäßig auf alle verteilt, die mitfahren (mit dieser Sportart). Belege werden verschlüsselt in der Planung gespeichert.</p>
+        <p class="muted small">Summe: <b>${A.euro(erg.summeRechnungen)}</b> · „für alle“ wird gleichmäßig auf alle verteilt, die mitfahren. „einzelne SuS“ mit „je SuS“: jede gewählte Person zahlt den Betrag (ohne Haken: Betrag wird geteilt). „eigener Betrag je SuS“: eigene Spalte unter „Je Schüler/in“; liegt die Gesamtrechnung vor, prüft das Programm, ob die Summe passt. Belege werden verschlüsselt in der Planung gespeichert.</p>
       </div>
       <div class="card">
         <div class="toolbar"><h2 style="margin:0">Geplante Ausgaben</h2><span class="muted small">erwartete Zahlungen ohne Rechnung</span><div class="spacer"></div><button data-a="planNeu" class="primary">+ Geplante Ausgabe</button></div>
@@ -576,7 +647,7 @@
       <h2>Kosten und Rückzahlung je Schüler/in${geplant.length ? ' <span class="muted small">(voraussichtlich, inkl. geplanter Ausgaben)</span>' : ''}</h2>
       ${erg.hinweise.map((h) => `<div class="hinweisbox klein">${esc(h)}</div>`).join('')}
       <p class="muted small">Ausgezahlt wird der größtmögliche Betrag: Jede Rückzahlung ist auf ganze Cent abgerundet, in der Kasse bleiben höchstens ${Math.max(erg.personen - 1, 0)} Cent (${erg.personen} Personen).</p>
-      ${erg.liste.length ? `<table class="erg"><thead><tr><th>Name</th><th class="z">eingezahlt</th><th class="z">Anteil gemeinsam</th><th class="z">Einzelkosten</th><th class="z">Gesamtkosten</th><th class="z">Rückzahlung</th><th class="z">Nachzahlung</th><th>IBAN</th><th>Kontoinhaber/in</th></tr></thead><tbody>${ergZeilen}</tbody></table>` : '<p class="muted">Noch keine Teilnehmenden („fährt mit“) oder Einzahlungen.</p>'}
+      ${erg.liste.length ? `<table class="erg"><thead><tr><th>Name</th><th class="z">eingezahlt</th><th class="z">Anteil gemeinsam</th><th class="z">Einzelkosten</th>${indivPosten.map((r) => `<th class="z" title="eigener Betrag je SuS">${esc(r.titel || 'Posten')}${r.geplant ? ' (geplant)' : ''}</th>`).join('')}<th class="z">Gesamtkosten</th><th class="z">Rückzahlung</th><th class="z">Nachzahlung</th><th>IBAN</th><th>Kontoinhaber/in</th></tr></thead><tbody>${ergZeilen}</tbody></table>` : '<p class="muted">Noch keine Teilnehmenden („fährt mit“) oder Einzahlungen.</p>'}
     </div>`;
   }
 
@@ -701,7 +772,7 @@
       daten = { personen: tn.map((s) => ({
         nachname: s.nachname || '', vorname: s.vorname || '',
         gewicht: String(s.gewicht || ''), groesse: String(s.groesse || ''),
-        koennen: KOENNEN_KUERZEL[s.koennen] || '', alter: alterAm(s.geburtsdatum, f.von),
+        koennen: KOENNEN_KUERZEL[s.koennen] || '', alter: alterAm(s.geburtsdatum),
         material: MATERIAL_KUERZEL[s.sportart] || '', schuhgroesse: String(s.schuhgroesse || ''),
         helm: (s.material || {}).helm ? 'Ja' : 'Nein'
       })) };
@@ -715,7 +786,7 @@
           skipassOrt: f.skipassOrt || '', skipassTag: f.skipassTag || '', vorgang: f.vorgangsnummer || ''
         },
         begleitung: begleitPersonen(f),
-        schueler: tn.map((s) => ({ nachname: s.nachname || '', vorname: s.vorname || '', geschlecht: s.geschlecht === 'd' ? '' : (s.geschlecht || ''), geburtsdatum: s.geburtsdatum || '' }))
+        schueler: tn.map((s) => ({ nachname: s.nachname || '', vorname: s.vorname || '', geschlecht: ['m', 'w'].includes(s.geschlecht) ? s.geschlecht : '', geburtsdatum: s.geburtsdatum || '' }))
       };
     }
     const datei = await api('excel-export', art, v.daten, daten, dateiname(titel));
@@ -758,7 +829,7 @@
 
   // ---------- A1-Bescheinigung ----------
   const LK_FELDER = [
-    ['name', 'Name'], ['vorname', 'Vorname'], ['geschlecht', 'Geschlecht (m/w)'], ['titel', 'Titel'], ['personalnummer', 'Personalnummer'],
+    ['name', 'Name'], ['vorname', 'Vorname'], ['titel', 'Titel'], ['personalnummer', 'Personalnummer'],
     ['geburtsname', 'Geburtsname'], ['geburtsdatum', 'Geburtsdatum', 'date'], ['geburtsort', 'Geburtsort'], ['geburtsland', 'Geburtsland'],
     ['staatsangehoerigkeit', 'Staatsangehörigkeit'], ['strasse', 'Straße'], ['hausnummer', 'Hausnummer'], ['plz', 'PLZ'], ['ort', 'Ort'],
     ['svnr', 'Sozialversicherungsnr.'], ['versorgungswerkName', 'Versorgungswerk (falls Mitglied)'], ['kvName', 'Gesetzliche Krankenkasse']
@@ -842,7 +913,7 @@
         <li>Nur erforderliche Daten erfassen (Datenminimierung, Art. 5 DSGVO). Keine Gesundheitsdaten.</li>
         <li>Nach Abschluss der Fahrt und der Abrechnung die Daten löschen. Aufbewahrungsfristen für die Abrechnung (Schulverwaltung) beachten: dafür genügt das Abrechnungs-PDF.</li>
         <li>Geräteübergreifend: Datei in iCloud Drive (oder einen anderen synchronisierten Ordner) legen. Änderungen anderer Geräte werden automatisch geladen; überschrieben wird nie ungefragt.</li>
-        <li>Neben der Datei liegt eine Sicherung der vorigen Fassung (<code>.kfp.bak</code>, ebenfalls verschlüsselt).</li>
+        <li>Eine Sicherung der vorigen Fassung liegt im Programmordner unter „Sicherungen“ (ebenfalls verschlüsselt), nicht neben der Datei.</li>
       </ul>
       <h2>Daten löschen</h2>
       <div class="io"><div><b>Skidaten löschen</b><div class="muted small">Größe, Gewicht, Schuhgröße, Kopfumfang, Können, Sportart und Leihmaterial aller SuS (z. B. nach der Rückgabe).</div></div><button class="danger" data-a="loeschSki">Löschen …</button></div>
@@ -856,7 +927,8 @@
   const verschiebe = (arr, el, d) => { const i = arr.indexOf(el), j = i + d; if (i < 0 || j < 0 || j >= arr.length) return; [arr[i], arr[j]] = [arr[j], arr[i]]; };
   const AKTIONEN = {
     planNeu: () => { fahrt().rechnungen.push({ id: V.neueId('r'), titel: '', betragCent: 0, datum: '', fuer: 'alle', schuelerIds: [], gutschrift: false, beleg: null, geplant: true }); geaendert(); render(); },
-    planIstDa: (b, x) => { x.geplant = false; x.datum = heuteIso(); geaendert(); render(); toast(`„${x.titel || 'Ausgabe'}“ ist jetzt eine Rechnung. Beleg kannst du dort anhängen.`); },
+    indivSetzen: (b, x) => indivSetzen(x),
+    planIstDa: (b, x) => { if (x.fuer === 'individuell' && !x.betragCent) x.betragCent = A.summeIndividuell(x, fahrt()); x.geplant = false; x.datum = heuteIso(); geaendert(); render(); toast(`„${x.titel || 'Ausgabe'}“ ist jetzt eine Rechnung. Beleg kannst du dort anhängen.`); },
     ziNeu: () => { const f = fahrt(); f.zimmer.push({ id: V.neueId('z'), name: String(f.zimmer.length + 1), betten: '4', notiz: '' }); geaendert(); render(); },
     ziMehr: () => dialog('Mehrere Zimmer anlegen', `<label>Anzahl <input name="n" value="6"></label><label>Betten je Zimmer <input name="b" value="4"></label><label>Nummern ab <input name="ab" value="1"></label>`,
       [['Abbrechen'], ['Anlegen', 'primary', (d) => {

@@ -19,7 +19,7 @@ test('Vorlage Schneefahrt enthält die vorgegebene Checkliste', () => {
     'Neuzugänge informieren', 'Verbindliche Anmeldung an Klühspies', 'Datenabfrage SuS für Skimaterial', 'Planung AG-Treffen', 'Dokumente an SuS geben',
     'Packliste', 'Telefonnummern', 'Reiseversicherungsunterlagen', 'Absprache Schulleitung Abfahrtzeitpunkt', 'Listen für Fahrt fertig machen und stempeln lassen',
     'Schlüssel beantragen', 'A1-Bescheinigung', 'Dienstreiseantrag']) assert.ok(t.includes(s), s);
-  assert.equal(f.checkliste.filter((c) => c.ebene === 1).length, 3);
+  assert.equal(f.checkliste.filter((c) => c.ebene === 1).length, 6);
 });
 
 test('Beträge lesen und formatieren', () => {
@@ -257,4 +257,34 @@ test('Teilnehmerliste des Veranstalters: Kopf, Begleitpersonen, SuS', () => {
   assert.match(xml, /<c r="B7" t="inlineStr"><is><t xml:space="preserve">L</);
   assert.match(xml, /<c r="E10"><v>40238<\/v>/); // 01.03.2010 als Excel-Datum
   assert.throws(() => X.fuelleTeilnehmerliste(v, { schueler: [{}, {}, {}] }), /nur 2 Zeilen/);
+});
+
+test('Schulportal-Export mit Spalte „m/w/d/o“', () => {
+  const r = I.zeilenZuSchuelern(I.parseCsv('Nachname;Vorname;Geburtsdatum;m/w/d/o;Klasse\nA;B;01.02.2010;w;10a\nC;D;03.04.2010;m;10b\nE;F;05.06.2010;d;10c\nG;H;07.08.2010;o;10a\n'));
+  assert.deepEqual(r.schueler.map((s) => s.geschlecht), ['w', 'm', 'd', 'o']);
+  assert.equal(r.spalten.geschlecht, 'm/w/d/o');
+});
+
+test('Einzelne SuS: Betrag je SuS und individuelle Beträge mit Rechnungsabgleich', () => {
+  const f = V.neueFahrt('schnee');
+  const s = ['a', 'b', 'c'].map((id) => ({ id, nachname: id, vorname: '', teilnahme: 'ja' }));
+  f.schueler = s;
+  f.einzahlungen = s.map((x, i) => ({ id: 'e' + i, schuelerId: x.id, betragCent: 50000 }));
+  f.rechnungen = [
+    { id: 'r1', titel: 'Helm', betragCent: 1000, fuer: 'einzeln', jeSus: true, schuelerIds: ['a', 'b'] },
+    { id: 'r2', titel: 'Skimaterial', betragCent: 0, fuer: 'individuell', geplant: true, betraege: { a: 4500, b: 6000, c: 0 } }
+  ];
+  let e = A.berechne(f);
+  const k = (id) => e.liste.find((z) => z.schueler.id === id);
+  assert.equal(k('a').kostenCent, 5500); assert.equal(k('b').kostenCent, 7000); assert.equal(k('c').kostenCent, 0);
+  assert.equal(e.summeRechnungen, 2000); assert.equal(e.summeGeplant, 10500);
+  assert.equal(k('b').individuellCent.r2, 6000);
+  assert.equal(e.hinweise.length, 0);
+  // Gesamtrechnung kommt: 10.600 € statt 10.500 € → Hinweis
+  Object.assign(f.rechnungen[1], { geplant: false, betragCent: 10600 });
+  e = A.berechne(f);
+  assert.equal(e.summeRechnungen, 12600);
+  assert.match(e.hinweise.join(' '), /Differenz 1,00 €/);
+  f.rechnungen[1].betraege.c = 100;
+  assert.equal(A.berechne(f).hinweise.length, 0);
 });
