@@ -27,9 +27,10 @@ Entwicklung: `npm install`, `npm start`, `npm test`.
 - Verschlüsselung: AES-256-GCM, Schlüssel per scrypt (N = 2^17) aus dem Passwort. Die Datei ist auf jedem Gerät mit dem Passwort lesbar, ohne Passwort nicht – auch nicht in der Cloud.
 - Das Passwort wird bei jedem Start abgefragt und nicht gespeichert (ein in v0.3.0 gemerktes Passwort wird beim Start gelöscht).
 - Keine Netzwerkzugriffe (alle Anfragen außer lokalen Dateien werden blockiert), contextIsolation, Sandbox, feste Funktionsliste (`preload.js`), keine Navigation.
-- Datenminimierung: nur Daten für Teilnehmerliste, Versicherung und Skiverleih. Keine Gesundheitsdaten.
+- Datenminimierung: nur Daten für Teilnehmerliste, Versicherung und Skiverleih.
 - Reiter „Datenschutz“: Skidaten löschen, Belege entfernen, Fahrt zurücksetzen.
-- PDFs und gespeicherte Belege sind nicht verschlüsselt: nur zweckgebunden weitergeben, nach der Fahrt löschen.
+- Exporte (PDF, Excel, PDF-Belege) sind mit dem Export-Passwort verschlüsselt; ohne Export-Passwort sind keine Exporte möglich. Unverschlüsselt (Haken „verschlüsseln“ entfernen, gilt nur für den nächsten Export; CSV, Bild-Belege) nur nach Angabe des Empfängers – jeder Export steht im Exportprotokoll (Reiter Datenschutz). Nur zweckgebunden weitergeben, nach der Fahrt löschen.
+- Alle Passwörter: mind. 9 Zeichen mit Groß- und Kleinbuchstaben, Zahl und Sonderzeichen. Automatische Sperre nach 15 Minuten ohne Eingabe.
 
 ## Lizenz
 
@@ -53,6 +54,13 @@ MIT, © 2026 Felix Bartels (siehe LICENSE).
 - Tabellen: Kopfzeile bleibt beim Scrollen sichtbar, Linien zwischen den Spalten.
 - Teilnehmende: Spalte mit aktuellem Alter, 🎂 bei Geburtstag während der Fahrt (auch im Überblick).
 - Import: Spalte „m/w/d/o“ wird als Geschlecht erkannt.
+
+### Neu in 0.3.8
+- Ohne Export-Passwort keine Exporte. Der Haken „verschlüsseln“ gilt nur für den nächsten Export und springt danach wieder auf an.
+- Unverschlüsselter Export nur mit Angabe des Empfängers und Hinweis auf Datenminimierung; Exportprotokoll im Reiter Datenschutz.
+- Passwortregeln für alle Passwörter (mind. 9 Zeichen, Groß-/Kleinbuchstabe, Zahl, Sonderzeichen). Bestehende Planungen öffnen weiter, die App erinnert ans Ändern.
+- Automatische Sperre nach 15 Minuten ohne Eingabe; Passwortfelder werden direkt nach dem Entsperren geleert.
+- Rückzahlungsliste auch als (verschlüsselte) Excel-Datei; PDF-Belege werden verschlüsselt gespeichert.
 
 ### Neu in 0.3.7
 - Export-Passwort (PDF-Export → „Passwort festlegen …“): eigenes Passwort, verschlüsselt in der Planung gespeichert. PDF (AES-256) und Excel (wie „Mit Kennwort verschlüsseln“ in Excel) werden damit geschützt; Haken „verschlüsseln“ zum Abschalten, z. B. für Verleih/Veranstalter. CSV bleibt unverschlüsselt.

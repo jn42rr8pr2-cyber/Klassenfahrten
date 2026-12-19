@@ -101,6 +101,20 @@
     return plan;
   }
 
-  const api = { FAHRTARTEN, ergaenzeFahrten, CHECKLISTE_SCHNEE, neueFahrt, neuerPlan, neueId };
+  // Passwortregeln für alle Passwörter (Planung und Exporte): mind. 9 Zeichen, Groß-, Kleinbuchstabe, Zahl, Sonderzeichen
+  const PASSWORT_REGEL = 'mind. 9 Zeichen mit Groß- und Kleinbuchstaben, Zahl und Sonderzeichen';
+  function passwortFehler(pw) {
+    const s = String(pw || '');
+    const fehlt = [];
+    if ([...s].length < 9) fehlt.push('mindestens 9 Zeichen');
+    if (!/\p{Lu}/u.test(s)) fehlt.push('einen Großbuchstaben');
+    if (!/\p{Ll}/u.test(s)) fehlt.push('einen Kleinbuchstaben');
+    if (!/\p{N}/u.test(s)) fehlt.push('eine Zahl');
+    if (!/[^\p{L}\p{N}\s]/u.test(s)) fehlt.push('ein Sonderzeichen');
+    if (s.length > 128) return 'Das Passwort darf höchstens 128 Zeichen haben.';
+    return fehlt.length ? `Das Passwort braucht noch ${fehlt.join(', ').replace(/, ([^,]*)$/, ' und $1')}.` : '';
+  }
+
+  const api = { FAHRTARTEN, ergaenzeFahrten, CHECKLISTE_SCHNEE, neueFahrt, neuerPlan, neueId, PASSWORT_REGEL, passwortFehler };
   if (typeof module !== 'undefined' && module.exports) module.exports = api; else root.KfVorlagen = api;
 })(typeof window !== 'undefined' ? window : globalThis);

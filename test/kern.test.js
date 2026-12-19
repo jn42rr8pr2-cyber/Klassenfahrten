@@ -319,3 +319,11 @@ test('Exporte mit Export-Passwort verschlüsseln', async () => {
   assert.ok(!x.includes(Buffer.from('Muster')));
   assert.throws(() => EK.excel(Buffer.from('x'), ''));
 });
+
+test('Passwortregeln', () => {
+  assert.ok(V.passwortFehler('geheim123'));
+  assert.ok(V.passwortFehler('Geheim123'));
+  assert.ok(V.passwortFehler('Gehe1m!x')); // 8 Zeichen
+  assert.equal(V.passwortFehler('Geheim12!'), '');
+  assert.equal(V.passwortFehler('Äpfel 9#x'), '');
+});

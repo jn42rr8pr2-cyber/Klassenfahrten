@@ -1,5 +1,5 @@
 'use strict';
-// Exporte mit dem Passwort der Planung schützen – ohne zusätzliche Bibliotheken.
+// Exporte mit dem eigenen Export-Passwort schützen – ohne zusätzliche Bibliotheken.
 //  • PDF:  Standard-Sicherheit AES-256 (PDF 2.0 / ISO 32000-2, V5 R6). Öffnet in Acrobat, Vorschau, Edge, Chrome.
 //  • Excel: ECMA-376 „Agile Encryption“ (AES-256, SHA-512, 100 000 Runden) – wie Excel selbst mit
 //          „Mit Kennwort verschlüsseln“. Container (CFB) über das ohnehin vorhandene SheetJS.

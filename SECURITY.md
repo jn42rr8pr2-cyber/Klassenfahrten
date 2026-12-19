@@ -14,7 +14,7 @@ Nur die jeweils neueste Version (Releases) erhält Korrekturen.
 - Das Programm arbeitet nur lokal und baut keine Netzwerkverbindungen auf.
 - Die Planung liegt in einer mit Passwort verschlüsselten Datei (AES-256-GCM, scrypt).
   Das Passwort wird bei jedem Start abgefragt und nicht gespeichert.
-  PDF- und Excel-Exporte werden mit dem Export-Passwort verschlüsselt, sofern eines festgelegt und der Haken gesetzt ist (PDF: AES-256 R6, Excel: ECMA-376 Agile, eigene Umsetzung ohne Zusatzbibliothek). CSV-Exporte und aus der Planung gespeicherte Belege sind unverschlüsselt.
+  PDF- und Excel-Exporte (auch PDF-Belege) werden mit dem Export-Passwort verschlüsselt; ohne Export-Passwort sind keine Exporte möglich, unverschlüsselt nur einzeln mit Empfängerangabe und Protokoll (PDF: AES-256 R6, Excel: ECMA-376 Agile, eigene Umsetzung ohne Zusatzbibliothek). CSV-Exporte und Bild-Belege sind unverschlüsselt (nur mit Empfängerangabe). Automatische Sperre nach 15 Minuten ohne Eingabe.
 - Oberfläche mit contextIsolation, Sandbox, fester Funktionsliste (preload.js) und ohne Navigation.
 - Importdateien höchstens 20 MB, Belege höchstens 10 MB.
 - Installer werden in GitHub Actions gebaut (Actions auf Commit-Hashes festgelegt), nur nach
