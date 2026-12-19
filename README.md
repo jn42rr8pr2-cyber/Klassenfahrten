@@ -54,6 +54,11 @@ MIT, © 2026 Felix Bartels (siehe LICENSE).
 - Teilnehmende: Spalte mit aktuellem Alter, 🎂 bei Geburtstag während der Fahrt (auch im Überblick).
 - Import: Spalte „m/w/d/o“ wird als Geschlecht erkannt.
 
+### Neu in 0.3.7
+- Export-Passwort (PDF-Export → „Passwort festlegen …“): eigenes Passwort, verschlüsselt in der Planung gespeichert. PDF (AES-256) und Excel (wie „Mit Kennwort verschlüsseln“ in Excel) werden damit geschützt; Haken „verschlüsseln“ zum Abschalten, z. B. für Verleih/Veranstalter. CSV bleibt unverschlüsselt.
+- Sicherungskopie „… (Sicherung).kfp“ im Ordner der Planung: beim Öffnen und höchstens alle 15 Minuten beim Speichern erneuert. Zum Wiederherstellen über „Andere Planung öffnen“ wählen.
+- Löscherinnerung: 30 Tage nach der Fahrt erscheint im Überblick ein Hinweis mit Knöpfen zum Löschen (oder „In 30 Tagen erinnern“).
+
 ### Neu in 0.3.5
 - Abrechnung: Haken „Amt“ je Schüler/in. Ist er gesetzt, steht statt IBAN/Kontoinhaber ein Feld für das zuständige Amt (auch im Abrechnungs-PDF).
 - Teilnehmende: Spalten „E-Mail Eltern“ und „Telefon Eltern“ (auch beim Excel/CSV-Import erkannt).

@@ -302,3 +302,20 @@ test('Elternbrief: doppelte Vornamen mit Anfangsbuchstaben des Nachnamens', () =
   assert.deepEqual(h.match(/Liebe Eltern von [^<]*/g), ['Liebe Eltern von Anna A.,', 'Liebe Eltern von Anna B.,', 'Liebe Eltern von Ben,']);
   assert.match(h, /Nachzahlung Schneefahrt Anna Alpha/);
 });
+
+test('Exporte mit Export-Passwort verschlüsseln', async () => {
+  const EK = require('../src/exportkrypto');
+  const { PDFDocument } = require('pdf-lib');
+  const d = await PDFDocument.create(); d.addPage(); d.setTitle('Test');
+  const enc = await EK.pdf(await d.save(), 'export99');
+  assert.match(enc.toString('latin1'), /\/Encrypt \d+ 0 R/);
+  assert.match(enc.toString('latin1'), /\/R 6/);
+  await assert.rejects(PDFDocument.load(enc)); // ohne Passwort nicht lesbar
+  const X = require('xlsx');
+  const wb = X.utils.book_new(); X.utils.book_append_sheet(wb, X.utils.aoa_to_sheet([['Muster', 1]]), 'T');
+  const x = EK.excel(X.write(wb, { type: 'buffer', bookType: 'xlsx' }), 'export99');
+  const cfb = X.CFB.read(x, { type: 'buffer' });
+  assert.ok(X.CFB.find(cfb, 'EncryptionInfo') && X.CFB.find(cfb, 'EncryptedPackage'));
+  assert.ok(!x.includes(Buffer.from('Muster')));
+  assert.throws(() => EK.excel(Buffer.from('x'), ''));
+});

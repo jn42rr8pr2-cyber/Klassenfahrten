@@ -73,6 +73,20 @@ function sicherungsPfad(pfad) {
   fs.mkdirSync(dir, { recursive: true });
   return path.join(dir, `${path.basename(pfad, '.kfp').replace(/[^\w.-]+/g, '_')}-${h}.kfp`);
 }
+// Sicherungskopie im Ordner der Planung („… (Sicherung).kfp“), damit auch bei einem kaputten Speichervorgang
+// oder Geräteverlust ein Stand bleibt. Höchstens alle 15 Minuten neu, sonst erzeugen Cloud-Ordner Konfliktkopien.
+const KOPIE_ABSTAND = 15 * 60 * 1000;
+const kopiePfad = (pfad) => path.join(path.dirname(pfad), `${path.basename(pfad, '.kfp')} (Sicherung).kfp`);
+function sicherungskopie(pfad, buf, sofort) {
+  try {
+    if (/\(Sicherung\)$/.test(path.basename(pfad, '.kfp'))) return;
+    const ziel = kopiePfad(pfad);
+    if (!sofort && fs.existsSync(ziel) && Date.now() - fs.statSync(ziel).mtimeMs < KOPIE_ABSTAND) return;
+    fs.writeFileSync(ziel + '.neu', buf);
+    if (!fs.readFileSync(ziel + '.neu').equals(buf)) { fs.rmSync(ziel + '.neu', { force: true }); return; }
+    fs.renameSync(ziel + '.neu', ziel);
+  } catch { /* Sicherungskopie ist ein Zusatz – Speichern selbst ist schon erfolgt */ }
+}
 function schreibe(pfad, plan, erzwingen) {
   if (!sk) throw new Error('Keine Datei entsperrt.');
   if (!erzwingen && pfad === planPfad() && stand && pruefsumme(pfad) !== stand) {
@@ -87,6 +101,7 @@ function schreibe(pfad, plan, erzwingen) {
   if (fs.existsSync(pfad)) fs.copyFileSync(pfad, sich + '.bak');
   fs.writeFileSync(pfad, buf);
   fs.rmSync(sich + '.neu', { force: true });
+  sicherungskopie(pfad, buf);
   // alte Sicherung neben der Datei (bis 0.3.4) entfernen
   try { if (fs.existsSync(pfad + '.bak')) fs.rmSync(pfad + '.bak', { force: true }); } catch { /* egal */ }
   stand = require('crypto').createHash('sha256').update(buf).digest('hex');
@@ -98,6 +113,7 @@ function lies(pfad, pw) {
   if (!K.istVerschluesselt(buf)) throw new Error(`${path.basename(pfad)} ist keine Klassenfahrten-Datei.`);
   const r = K.entschluesseln(buf, pw);
   sk = r.sk;
+  sicherungskopie(pfad, buf); // geprüfter, lesbarer Stand
   stand = require('crypto').createHash('sha256').update(buf).digest('hex');
   return r.daten;
 }
@@ -177,6 +193,7 @@ handle('passwort-aendern', async (alt, neu, plan) => {
   K.entschluesseln(fs.readFileSync(planPfad()), alt);   // prüft das alte Passwort
   sk = K.neuerSchluessel(neu);
   schreibe(planPfad(), plan);
+  sicherungskopie(planPfad(), fs.readFileSync(planPfad()), true); // Kopie mit altem Passwort ersetzen
   fs.rmSync(sicherungsPfad(planPfad()) + '.bak', { force: true });  // Sicherung mit altem Passwort entfernen
   return true;
 });
@@ -230,7 +247,15 @@ handle('beleg-speichern', async (beleg) => {
 });
 
 // ---------- PDF ----------
-handle('export-pdf', async (html, baseName) => {
+const EK = () => require('./src/exportkrypto');
+// Export-Passwort: eigenes Passwort aus der (verschlüsselten) Planung; leer = Export unverschlüsselt.
+const schuetze = async (art, buf, exportPw) => {
+  if (exportPw === undefined || exportPw === null || exportPw === '') return buf;
+  const pw = String(exportPw);
+  if (pw.length < 6 || pw.length > 128) throw new Error('Das Export-Passwort muss 6 bis 128 Zeichen haben.');
+  return art === 'pdf' ? EK().pdf(buf, pw) : EK().excel(buf, pw);
+};
+handle('export-pdf', async (html, baseName, verschl) => {
   const name = String(baseName || 'Export').replace(/[\\/:*?"<>|]/g, '_');
   const r = await dialog.showSaveDialog(win, {
     title: 'Als PDF speichern', defaultPath: path.join(app.getPath('downloads'), `${name}.pdf`),
@@ -241,14 +266,14 @@ handle('export-pdf', async (html, baseName) => {
   try {
     await pw.loadURL('data:text/html;charset=utf-8,' + encodeURIComponent(String(html)));
     const pdf = await pw.webContents.printToPDF({ pageSize: 'A4', printBackground: true, preferCSSPageSize: true });
-    fs.writeFileSync(r.filePath, pdf);
+    fs.writeFileSync(r.filePath, await schuetze('pdf', pdf, verschl));
   } finally { pw.destroy(); }
   return merke(r.filePath);
 });
 
 // ---------- A1-Bescheinigung (amtliches Formular ausfüllen) ----------
 const str = (o) => Object.fromEntries(Object.entries(o && typeof o === 'object' ? o : {}).map(([k, v]) => [k, typeof v === 'string' ? v.slice(0, 200) : '']));
-handle('a1-pdf', async (d, baseName) => {
+handle('a1-pdf', async (d, baseName, verschl) => {
   const daten = { dst: str(d.dst), person: str(d.person), fahrt: str(d.fahrt), einsatz: str(d.einsatz), ortDatum: String(d.ortDatum || '').slice(0, 100) };
   const name = String(baseName || 'A1-Bescheinigung').replace(/[\\/:*?"<>|]/g, '_');
   const r = await dialog.showSaveDialog(win, {
@@ -257,7 +282,7 @@ handle('a1-pdf', async (d, baseName) => {
   });
   if (r.canceled || !r.filePath) return null;
   const pdf = await require('./src/a1').fuelle(fs.readFileSync(path.join(__dirname, 'vorlagen', 'A1-EU.pdf')), daten);
-  fs.writeFileSync(r.filePath, pdf);
+  fs.writeFileSync(r.filePath, await schuetze('pdf', pdf, verschl));
   return merke(r.filePath);
 });
 
@@ -288,7 +313,7 @@ handle('vorlage-laden', async (art) => {
 const kurz = (v) => (typeof v === 'string' ? v.slice(0, 200) : typeof v === 'number' && Number.isFinite(v) ? String(v) : '');
 const personenListe = (l, felder) => (Array.isArray(l) ? l : []).slice(0, 500).map((p) => Object.fromEntries(felder.map((k) => [k, kurz((p || {})[k])])));
 
-handle('excel-export', async (art, vorlage, daten, baseName) => {
+handle('excel-export', async (art, vorlage, daten, baseName, verschl) => {
   if (!VORLAGE_ART[art]) throw new Error('Unbekannte Vorlage.');
   const buf = Buffer.from(String(vorlage || ''), 'base64');
   if (!buf.length || buf.length > 5e6) throw new Error('Keine gültige Vorlage hinterlegt.');
@@ -308,7 +333,7 @@ handle('excel-export', async (art, vorlage, daten, baseName) => {
     filters: [{ name: 'Excel', extensions: ['xlsx'] }]
   });
   if (r.canceled || !r.filePath) return null;
-  fs.writeFileSync(r.filePath, erg.datei);
+  fs.writeFileSync(r.filePath, await schuetze('excel', erg.datei, verschl));
   return merke(r.filePath);
 });
 
