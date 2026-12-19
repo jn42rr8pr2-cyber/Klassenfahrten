@@ -163,6 +163,25 @@
     return seite('Zimmeraufteilung', plan, fahrt, css + seiten.join('') + (ohne ? `<p class="hinweis">${ohne} Teilnehmende noch ohne Zimmer.</p>` : ''));
   }
 
+  // 5b. Leere Zimmerliste zum handschriftlichen Eintragen (keine Namen)
+  function zimmerLeer(plan, fahrt) {
+    const zi = fahrt.zimmer || [];
+    const block = (z) => {
+      const n = Math.max(1, parseInt(z.betten, 10) || 4);
+      return `<div class="zi"><div class="zikopf"><b>Zimmer ${esc(z.name)}</b><span>${n} ${n === 1 ? 'Bett' : 'Betten'}${z.notiz ? ' · ' + esc(z.notiz) : ''}</span></div>
+        <ol>${Array.from({ length: n }, () => '<li></li>').join('')}</ol></div>`;
+    };
+    const gruppen = [['m', 'Jungenzimmer'], ['w', 'Mädchenzimmer'], ['', 'Weitere Zimmer']]
+      .map(([art, titel]) => [titel, zi.filter((z) => (z.art || '') === art)])
+      .filter(([titel, l]) => l.length || titel !== 'Weitere Zimmer');
+    const css = `<style>.zigrid{display:grid;grid-template-columns:1fr 1fr;gap:5mm}.zi{border:0.8pt solid #444;border-radius:2mm;padding:2mm 3mm;page-break-inside:avoid}
+      .zikopf{display:flex;justify-content:space-between;border-bottom:0.8pt solid #444;margin-bottom:1mm;font-size:12pt}.zikopf span{font-size:11pt}
+      .zi ol{margin:0;padding-left:6mm}.zi li{height:8mm;border-bottom:0.5pt solid #999}.zh{font-size:14pt;margin:0 0 3mm}</style>`;
+    const seiten = gruppen.map(([titel, l], i) => `<div style="${i ? 'page-break-before:always' : ''}"><h2 class="zh">${titel} (${l.length} Zimmer, ${l.reduce((a, z) => a + (parseInt(z.betten, 10) || 4), 0)} Betten)</h2>
+      ${l.length ? `<div class="zigrid">${l.map(block).join('')}</div>` : '<p class="hinweis">Keine Zimmer dieser Art angelegt.</p>'}</div>`);
+    return seite('Zimmerliste zum Eintragen', plan, fahrt, css + seiten.join(''), 'Zum handschriftlichen Eintragen. Ausgefüllt enthält die Liste personenbezogene Daten: nach der Fahrt vernichten.');
+  }
+
   // 6. Gruppenliste nach Sportart (Ski / Snowboard), je Sportart eine Seite
   function sportarten(plan, fahrt, nur) {
     const tn = teilnehmende(fahrt);
@@ -278,6 +297,6 @@
     </style></head><body>${seiten}</body></html>`;
   }
 
-  const api = { elternbriefe, verpflegung, genehmigung, teilnehmerliste, versicherung, skimaterial, abrechnung, zimmer, sportarten, esc, dat };
+  const api = { elternbriefe, verpflegung, genehmigung, teilnehmerliste, versicherung, skimaterial, abrechnung, zimmer, zimmerLeer, sportarten, esc, dat };
   if (typeof module !== 'undefined' && module.exports) module.exports = api; else root.KfPdf = api;
 })(typeof window !== 'undefined' ? window : globalThis);

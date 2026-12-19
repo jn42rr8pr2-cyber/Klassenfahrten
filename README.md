@@ -58,6 +58,7 @@ MIT, © 2026 Felix Bartels (siehe LICENSE).
 ### Neu in 0.4.2
 
 - Teilnehmerliste für die Schulleitung passt bis etwa 4 Begleitpersonen und 40 SuS auf eine Seite (kompakteres Layout ab 30 Personen).
+- PDF „Zimmerliste zum Eintragen“: leere Liste je Jungen- und Mädchenzimmer mit Zimmernummer und Bettenzahl zum handschriftlichen Ausfüllen.
 
 ## Neu in 0.4.1
 
