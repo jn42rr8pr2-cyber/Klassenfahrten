@@ -162,3 +162,11 @@ test('Zimmer- und Sportart-PDF', () => {
   assert.ok(nurBoard.includes('Board') && !nurBoard.includes('>Ski<'));
   assert.ok(P.sportarten(plan, f, '').includes('page-break-before'));
 });
+
+test('Entschlüsseln mit vorhandenem Schlüssel (anderes Gerät hat gespeichert)', () => {
+  const sk = K.neuerSchluessel('geheim123');
+  const buf = K.verschluesseln({ x: 2 }, sk);
+  assert.deepEqual(K.entschluesselnMitSchluessel(buf, sk), { x: 2 });
+  const anders = K.verschluesseln({ x: 3 }, K.neuerSchluessel('geheim123'));
+  assert.equal(K.entschluesselnMitSchluessel(anders, sk), null);
+});

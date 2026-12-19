@@ -18,6 +18,7 @@ Entwicklung: `npm install`, `npm start`, `npm test`.
 
 - Die ganze Planung steht in **einer verschlüsselten Datei** (`Klassenfahrten.kfp`, Standard: Ordner Downloads, änderbar über „Datei …“ → „Speicherort ändern“, z. B. iCloud Drive).
 - Jede Änderung wird sofort gespeichert. Beim Start wird der letzte Stand geöffnet, nachdem das Passwort eingegeben wurde (es wird nie gespeichert).
+- **Geräteübergreifend**: Datei in iCloud Drive o. ä. legen (Datei … → Speicherort ändern) und auf dem anderen Gerät öffnen (Datei … → Andere Planung öffnen). Änderungen anderer Geräte werden beim Wechsel ins Fenster bzw. alle 20 s geladen. Wurde die Datei anderswo geändert, während hier ungespeicherte Änderungen bestehen, wird nichts überschrieben: man wählt, welche Fassung gilt.
 - Neben der Datei liegt die vorige Fassung als `.kfp.bak` (ebenfalls verschlüsselt).
 - Das Passwort lässt sich nicht wiederherstellen.
 

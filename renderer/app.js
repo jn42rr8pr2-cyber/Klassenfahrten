@@ -4,7 +4,14 @@
   const V = KfVorlagen, A = KfAbrechnung, I = KfImport, P = KfPdf;
   const $ = (s, r = document) => r.querySelector(s);
   const esc = P.esc;
-  const api = (n, ...a) => window.api.call(n, ...a);
+  const api = async (n, ...a) => {
+    try { return await window.api.call(n, ...a); }
+    catch (e) {
+      const m = /^\[([A-Z]+)\] ([\s\S]*)$/.exec(String(e.message || ''));
+      if (!m) throw e;
+      const x = new Error(m[2]); x.code = m[1]; throw x;
+    }
+  };
 
   let plan = null, pfad = '', tab = 'ueberblick', sperrModus = 'passwort', filterTn = 'alle', skiSpalten = true;
 
@@ -21,24 +28,52 @@
   const dateiname = (t) => `${t} ${fahrt().name}${fahrt().von ? ' ' + fahrt().von.slice(0, 4) : ''}`;
 
   // ---------- Speichern ----------
-  let speicherTimer = null, speichertGerade = false, nochmal = false;
+  let speicherTimer = null, speichertGerade = false, nochmal = false, konflikt = false;
   function geaendert() {
     $('#speicherStatus').textContent = 'Ungespeicherte Änderungen …';
     clearTimeout(speicherTimer);
     speicherTimer = setTimeout(speichern, 700);
   }
-  async function speichern() {
-    if (!plan || !$('#sperre').hidden) return;
+  async function speichern(erzwingen) {
+    speicherTimer = null;
+    if (!plan || !$('#sperre').hidden || (konflikt && !erzwingen)) return;
     if (speichertGerade) { nochmal = true; return; }
     speichertGerade = true;
     try {
-      await api('speichern', plan);
+      await api('speichern', plan, !!erzwingen);
+      konflikt = false; $('#konflikt').hidden = true;
       const d = new Date();
       $('#speicherStatus').textContent = `✓ verschlüsselt gespeichert ${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
-    } catch (e) { $('#speicherStatus').textContent = '⚠ Nicht gespeichert: ' + e.message; }
-    finally { speichertGerade = false; if (nochmal) { nochmal = false; speichern(); } }
+    } catch (e) {
+      if (e.code === 'KONFLIKT') { konflikt = true; $('#konflikt').hidden = false; $('#speicherStatus').textContent = '⚠ Nicht gespeichert: Konflikt'; }
+      else $('#speicherStatus').textContent = '⚠ Nicht gespeichert: ' + e.message;
+    } finally { speichertGerade = false; if (nochmal) { nochmal = false; speichern(); } }
   }
+  // Änderungen von anderen Geräten (iCloud o. ä.) übernehmen, wenn hier nichts Ungespeichertes ist.
+  async function fremdPruefen() {
+    if (!plan || !$('#sperre').hidden || konflikt || speichertGerade) return;
+    try {
+      const r = await api('pruefen');
+      if (!r.geaendert) return;
+      if (speicherTimer) { konflikt = true; $('#konflikt').hidden = false; return; }
+      if (r.passwort) { plan = null; $('#main').innerHTML = ''; await api('sperren'); return zeigeSperre('passwort', `Datei: ${pfad}`, 'Die Datei wurde auf einem anderen Gerät mit neuem Passwort gespeichert.'); }
+      plan = migriere(r.plan); await api('uebernehmen', r.hash);
+      render(); toast('Neuere Fassung von einem anderen Gerät geladen.');
+    } catch (e) { /* Datei gerade nicht lesbar (Synchronisation) – später erneut */ }
+  }
+  window.addEventListener('focus', fremdPruefen);
+  setInterval(fremdPruefen, 20000);
+  $('#btnKonfBehalten').onclick = () => speichern(true);
+  $('#btnKonfLaden').onclick = async () => {
+    try {
+      const r = await api('pruefen');
+      clearTimeout(speicherTimer); speicherTimer = null; konflikt = false; $('#konflikt').hidden = true;
+      if (r.plan) { plan = migriere(r.plan); await api('uebernehmen', r.hash); render(); toast('Andere Fassung geladen.'); }
+      else if (r.passwort) { plan = null; $('#main').innerHTML = ''; await api('sperren'); zeigeSperre('passwort', `Datei: ${pfad}`); }
+    } catch (e) { fehler(e); }
+  };
   window.addEventListener('beforeunload', () => { if (speicherTimer) { clearTimeout(speicherTimer); speichern(); } });
+  window.addEventListener('blur', () => { if (speicherTimer) { clearTimeout(speicherTimer); speichern(); } });
 
   // ---------- Start / Sperre ----------
   function zeigeSperre(modus, text, fehlertext) {
@@ -636,6 +671,7 @@
         <li>Das Passwort wird bei jedem Start abgefragt und nirgends gespeichert. Beim Verlassen des Rechners „Datei → Jetzt sperren“ nutzen.</li>
         <li>Nur erforderliche Daten erfassen (Datenminimierung, Art. 5 DSGVO). Keine Gesundheitsdaten.</li>
         <li>Nach Abschluss der Fahrt und der Abrechnung die Daten löschen. Aufbewahrungsfristen für die Abrechnung (Schulverwaltung) beachten: dafür genügt das Abrechnungs-PDF.</li>
+        <li>Geräteübergreifend: Datei in iCloud Drive (oder einen anderen synchronisierten Ordner) legen. Änderungen anderer Geräte werden automatisch geladen; überschrieben wird nie ungefragt.</li>
         <li>Neben der Datei liegt eine Sicherung der vorigen Fassung (<code>.kfp.bak</code>, ebenfalls verschlüsselt).</li>
       </ul>
       <h2>Daten löschen</h2>

@@ -45,4 +45,17 @@ function entschluesseln(buf, passwort) {
   return { daten: JSON.parse(zlib.gunzipSync(klar, { maxOutputLength: 500e6 }).toString('utf8')), sk: { salt: Buffer.from(salt), key } };
 }
 
-module.exports = { neuerSchluessel, verschluesseln, entschluesseln, istVerschluesselt };
+// Mit bereits abgeleitetem Schlüssel entschlüsseln (gleiche Datei, anderes Gerät hat gespeichert).
+// Gibt null zurück, wenn die Datei inzwischen ein anderes Salt hat (Passwort geändert).
+function entschluesselnMitSchluessel(buf, sk) {
+  if (!istVerschluesselt(buf) || !buf.subarray(4, 20).equals(sk.salt)) return null;
+  const iv = buf.subarray(20, 32), tag = buf.subarray(32, 48);
+  const d = crypto.createDecipheriv('aes-256-gcm', sk.key, iv);
+  d.setAAD(MAGIC);
+  d.setAuthTag(tag);
+  let klar;
+  try { klar = Buffer.concat([d.update(buf.subarray(48)), d.final()]); } catch (e) { return null; }
+  return JSON.parse(zlib.gunzipSync(klar, { maxOutputLength: 500e6 }).toString('utf8'));
+}
+
+module.exports = { neuerSchluessel, verschluesseln, entschluesseln, entschluesselnMitSchluessel, istVerschluesselt };

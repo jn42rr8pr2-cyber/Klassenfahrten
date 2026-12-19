@@ -92,3 +92,4 @@ table.edit td input[type=date] { width: 150px !important; }
 .zuteilung { width: 340px; position: sticky; top: 0; max-height: calc(100vh - 160px); overflow: auto; }
 .zuteilung tr.offen td:first-child { color: var(--warn); font-weight: 600; }
 .zuteilung select { width: 100%; }
+.konflikt { margin: 0; border-radius: 0; display: flex; gap: 12px; align-items: center; flex-wrap: wrap; }
