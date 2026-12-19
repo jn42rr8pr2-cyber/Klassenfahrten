@@ -798,7 +798,7 @@
         ${!plan.exportPasswort ? '<div class="warn small">Noch kein Export-Passwort festgelegt – ohne Passwort sind keine Exporte möglich.</div>' : ''}</div>
         <div><label class="check" title="Gilt nur für den nächsten Export, danach wieder an"><input type="checkbox" id="exportVerschl" ${ohneVerschl ? '' : 'checked'}> verschlüsseln</label>
         <button class="mini" data-a="exportPw">${plan.exportPasswort ? 'Passwort ändern …' : 'Passwort festlegen …'}</button></div></div>
-      ${zeile('pdfTn', 'Teilnehmerliste für die Schulleitung', 'Name, Vorname, Klasse, Geburtsdatum; Eckdaten der Fahrt; Felder für Stempel und Unterschrift.', ohneGeb ? `${ohneGeb} ohne Geburtsdatum.` : '')}
+      ${zeile('pdfTn', 'Teilnehmerliste für die Schulleitung', 'Nach Vorlage der Schule: Begleitpersonen und SuS mit Nachname, Vorname, Geburtsdatum; Feld für Datum, Unterschrift, Schulstempel.', ohneGeb ? `${ohneGeb} ohne Geburtsdatum.` : '')}
       ${zeile('pdfVers', 'Teilnehmerdaten für die Reiseversicherung', 'Name, Vorname, Geburtsdatum, Geschlecht; Begleitpersonen; Versicherung und Buchungsnummer.', ohneGeb ? `${ohneGeb} ohne Geburtsdatum.` : '')}
       ${ski ? zeile('pdfSki', 'Teilnehmerdaten für den Skiverleih', 'Sportart, Können, Größe, Gewicht, Schuhgröße, Kopfumfang, Leihmaterial (mit Summen).', ohneSki ? `${ohneSki} mit unvollständigen Skidaten.` : '') : ''}
       ${ski ? vorlageZeile('ski', 'Excel-Liste für den Skiverleih', 'Füllt die Excel-Vorlage des Verleihs (Name, Vorname, Gewicht, Größe, Können L/A/S, Alter, Material AC/SB, Schuhgröße, Helm).', ohneSki ? `${ohneSki} mit unvollständigen Skidaten.` : '') : ''}
@@ -816,7 +816,7 @@
   }
   async function pdf(art) {
     const f = fahrt();
-    const html = { pdfZi: () => P.zimmer(plan, f), pdfEssen: () => P.verpflegung(plan, f), pdfSport: () => P.sportarten(plan, f, ($('#sportWahl') || {}).value || ''), pdfTn: () => P.teilnehmerliste(plan, f), pdfVers: () => P.versicherung(plan, f), pdfSki: () => P.skimaterial(plan, f), pdfAbr: () => P.abrechnung(plan, f, A.berechne(f), A) }[art]();
+    const html = { pdfZi: () => P.zimmer(plan, f), pdfEssen: () => P.verpflegung(plan, f), pdfSport: () => P.sportarten(plan, f, ($('#sportWahl') || {}).value || ''), pdfTn: () => P.teilnehmerliste(plan, f, begleitPersonen(f)), pdfVers: () => P.versicherung(plan, f), pdfSki: () => P.skimaterial(plan, f), pdfAbr: () => P.abrechnung(plan, f, A.berechne(f), A) }[art]();
     const sw = ($('#sportWahl') || {}).value;
     const titel = { pdfEssen: 'Verpflegung', pdfZi: 'Zimmeraufteilung', pdfSport: sw && sw !== 'ohne' ? `Teilnehmerliste ${sw}` : 'Teilnehmerliste Sportart', pdfTn: 'Teilnehmerliste', pdfVers: 'Reiseversicherung', pdfSki: 'Skimaterial', pdfAbr: 'Abrechnung' }[art];
     const datei = await api('export-pdf', html, dateiname(titel), await verschl(titel));
