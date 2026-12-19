@@ -444,6 +444,7 @@
         <span class="muted">${erl} von ${f.checkliste.length} erledigt</span>
         <div class="balken klein"><div style="width:${f.checkliste.length ? Math.round(100 * erl / f.checkliste.length) : 0}%"></div></div>
         <div class="spacer"></div>
+        ${V.fehlendeSchritte(f).length ? `<button data-a="checkErgaenzen" title="Punkte aus der aktuellen Standard-Checkliste, die hier fehlen, als offen einfügen">${V.fehlendeSchritte(f).length} neue Standard-Schritte ergänzen</button>` : ''}
         <input id="neuerSchritt" data-fk="neuerSchritt" placeholder="Neuer Schritt …" style="width:260px">
         <button data-a="checkNeu" class="primary">+ Schritt</button>
       </div>
@@ -1158,6 +1159,7 @@
     a1Mit: (b, p) => { const ids = fahrt().a1.personIds; const i = ids.indexOf(p.id); if (i >= 0) ids.splice(i, 1); else ids.push(p.id); geaendert(); render(); },
     a1Pdf: (b, p) => a1Pdf(p),
     vorlage: (b) => vorlageWaehlen(b.dataset.art), excel: (b) => excelExport(b.dataset.art), genehmigung: () => genehmigung(), elternbrief: () => elternbrief(), rueckCsv: () => rueckCsv(false), rueckXlsx: () => rueckCsv(true),
+    checkErgaenzen: () => { const n = V.ergaenzeSchritte(fahrt()); geaendert(); render(); toast(`${n} Schritte als offen ergänzt.`); },
     checkNeu: () => {
       const t = $('#neuerSchritt').value.trim(); if (!t) return $('#neuerSchritt').focus();
       fahrt().checkliste.push({ id: V.neueId('c'), text: t, ebene: 0, erledigt: false, erledigtAm: '', faellig: '', notiz: '' });
