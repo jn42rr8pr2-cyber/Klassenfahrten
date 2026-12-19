@@ -30,9 +30,12 @@
   const teilnehmende = (fahrt) => fahrt.schueler.filter((s) => s.teilnahme === 'ja');
 
   function gruppeVon(rechnung, fahrt) {
-    const ids = rechnung.fuer === 'einzeln'
+    // fuer: 'alle' (Standard), 'einzeln' (ausgewählte SuS) oder eine Sportart ('Ski', 'Snowboard')
+    const f = rechnung.fuer || 'alle';
+    const ids = f === 'einzeln'
       ? (rechnung.schuelerIds || []).filter((id) => fahrt.schueler.some((s) => s.id === id))
-      : teilnehmende(fahrt).map((s) => s.id);
+      : f === 'alle' ? teilnehmende(fahrt).map((s) => s.id)
+        : teilnehmende(fahrt).filter((s) => s.sportart === f).map((s) => s.id);
     return [...new Set(ids)];
   }
 
@@ -73,7 +76,7 @@
       for (const id of g) {
         const z = zeilen.get(id); if (!z) continue;
         z.kostenL += anteil;
-        if (r.fuer === 'einzeln') z.einzelnL += anteil; else z.gemeinsamL += anteil;
+        if (r.fuer && r.fuer !== 'alle') z.einzelnL += anteil; else z.gemeinsamL += anteil;
       }
     });
 
@@ -106,6 +109,7 @@
     };
   }
 
-  const api = { berechne, zuCent, euro, teilnehmende, floorDiv };
+  const FUER_SPORT = ['Ski', 'Snowboard'];
+  const api = { FUER_SPORT, berechne, zuCent, euro, teilnehmende, floorDiv };
   if (typeof module !== 'undefined' && module.exports) module.exports = api; else root.KfAbrechnung = api;
 })(typeof window !== 'undefined' ? window : globalThis);

@@ -95,7 +95,7 @@
 
   // 4. Abrechnung (Übersicht)
   function abrechnung(plan, fahrt, erg, A) {
-    const r = fahrt.rechnungen.map((x) => `<tr><td>${dat(x.datum)}</td><td>${esc(x.titel)}${x.gutschrift ? ' (Gutschrift)' : ''}${x.geplant ? ' <i>(geplant, noch ohne Rechnung)</i>' : ''}</td><td>${x.fuer === 'einzeln' ? `${(x.schuelerIds || []).length} SuS` : 'alle'}</td><td class="n">${A.euro((x.gutschrift ? -1 : 1) * x.betragCent)}</td></tr>`).join('');
+    const r = fahrt.rechnungen.map((x) => `<tr><td>${dat(x.datum)}</td><td>${esc(x.titel)}${x.gutschrift ? ' (Gutschrift)' : ''}${x.geplant ? ' <i>(geplant, noch ohne Rechnung)</i>' : ''}</td><td>${x.fuer === 'einzeln' ? `${(x.schuelerIds || []).length} SuS` : x.fuer && x.fuer !== 'alle' ? `alle ${esc(x.fuer)}` : 'alle'}</td><td class="n">${A.euro((x.gutschrift ? -1 : 1) * x.betragCent)}</td></tr>`).join('');
     const p = sortiert(erg.liste.map((z) => ({ ...z.schueler, _z: z }))).map((s, i) => {
       const z = s._z;
       return `<tr><td class="nr">${i + 1}</td><td>${esc(s.nachname)}, ${esc(s.vorname)}</td><td class="n">${A.euro(z.einzahlungCent)}</td><td class="n">${A.euro(z.kostenCent)}</td>

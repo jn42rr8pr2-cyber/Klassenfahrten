@@ -261,7 +261,17 @@
       else obj[feld] = wert;
       if (feld === 'erledigt') obj.erledigtAm = wert ? heuteIso() : '';
     } catch (err) { fehler(err); }
-    geaendert(); render();
+    geaendert();
+    // Datumsfelder melden schon während der Tastatureingabe Änderungen (z. B. Jahr „2“).
+    // Neu zeichnen erst beim Verlassen des Feldes, sonst springt die Eingabe zurück.
+    if (el.type === 'date' && document.activeElement === el) { spaeterZeichnen = true; return; }
+    render();
+  });
+  let spaeterZeichnen = false;
+  $('#main').addEventListener('focusout', (e) => {
+    if (!spaeterZeichnen || e.target.type !== 'date') return;
+    spaeterZeichnen = false;
+    setTimeout(render, 0);
   });
   $('#main').addEventListener('click', (e) => {
     const b = e.target.closest('[data-a]'); if (!b) return;
@@ -459,6 +469,15 @@
   });
 
   // ---------- Abrechnung ----------
+  function fuerSel(x) {
+    const ski = (V.FAHRTARTEN[fahrt().art] || {}).ski;
+    const tn = A.teilnehmende(fahrt());
+    const opts = [['alle', 'alle Teilnehmenden'], ...(ski ? A.FUER_SPORT.map((sp) => [sp, `alle ${sp} (${tn.filter((s) => s.sportart === sp).length})`]) : []), ['einzeln', 'einzelne SuS']];
+    if (x.fuer && !opts.some(([v]) => v === x.fuer)) opts.push([x.fuer, x.fuer]);
+    const akt = x.fuer || 'alle';
+    return `<select data-f="fuer" data-fk="r-f-${esc(x.id)}">${opts.map(([v, t]) => `<option value="${esc(v)}" ${akt === v ? 'selected' : ''}>${esc(t)}</option>`).join('')}</select>`;
+  }
+
   function abrechnung() {
     const f = fahrt();
     const erg = A.berechne(f);
@@ -478,7 +497,7 @@
         <td><input type="date" data-f="datum" data-fk="r-d-${esc(x.id)}" value="${esc(x.datum)}" title="erwartet am"></td>
         <td>${inp(x, 'titel', 'r-t-' + x.id, 'placeholder="z. B. Eintritt Therme"')}</td>
         <td class="z"><input data-f="betragCent" data-typ="cent" data-fk="r-b-${esc(x.id)}" value="${A.euro(x.betragCent, true)}"></td>
-        <td><select data-f="fuer" data-fk="r-f-${esc(x.id)}"><option value="alle" ${x.fuer !== 'einzeln' ? 'selected' : ''}>alle Teilnehmenden</option><option value="einzeln" ${x.fuer === 'einzeln' ? 'selected' : ''}>einzelne SuS</option></select>
+        <td>${fuerSel(x)}
           ${x.fuer === 'einzeln' ? `<button class="link" data-a="rechSus">${n ? `${n} SuS` : 'SuS wählen …'}</button>` : ''}</td>
         <td class="cb"><input type="checkbox" data-f="gutschrift" data-fk="r-g-${esc(x.id)}" ${x.gutschrift ? 'checked' : ''} title="erwartete Gutschrift/Zuschuss"></td>
         <td class="nowrap"><button class="mini" data-a="planIstDa" title="Rechnung ist eingegangen: in die Rechnungen verschieben">✓ Rechnung liegt vor</button></td>
@@ -491,7 +510,7 @@
         <td><input type="date" data-f="datum" data-fk="r-d-${esc(x.id)}" value="${esc(x.datum)}"></td>
         <td>${inp(x, 'titel', 'r-t-' + x.id, 'placeholder="z. B. Busunternehmen"')}</td>
         <td class="z"><input data-f="betragCent" data-typ="cent" data-fk="r-b-${esc(x.id)}" value="${A.euro(x.betragCent, true)}"></td>
-        <td><select data-f="fuer" data-fk="r-f-${esc(x.id)}"><option value="alle" ${x.fuer !== 'einzeln' ? 'selected' : ''}>alle Teilnehmenden</option><option value="einzeln" ${x.fuer === 'einzeln' ? 'selected' : ''}>einzelne SuS</option></select>
+        <td>${fuerSel(x)}
           ${x.fuer === 'einzeln' ? `<button class="link" data-a="rechSus">${n ? `${n} SuS` : 'SuS wählen …'}</button>` : ''}</td>
         <td class="cb"><input type="checkbox" data-f="gutschrift" data-fk="r-g-${esc(x.id)}" ${x.gutschrift ? 'checked' : ''} title="Gutschrift/Zuschuss (verringert die Kosten)"></td>
         <td class="nowrap">${x.beleg ? `<button class="link" data-a="belegSpeichern" title="Beleg speichern">📎 ${esc(x.beleg.name)}</button> <button class="mini" data-a="belegWeg" title="Beleg entfernen">✕</button>` : '<button class="mini" data-a="belegLaden">Beleg …</button>'}</td>
@@ -522,7 +541,7 @@
       <div class="card">
         <div class="toolbar"><h2 style="margin:0">Rechnungen</h2><div class="spacer"></div><button data-a="rechNeu" class="primary">+ Rechnung</button></div>
         <table class="edit"><thead><tr><th>Datum</th><th>Posten</th><th class="z">Betrag €</th><th>für</th><th title="Gutschrift/Zuschuss">Gutschr.</th><th>Beleg</th><th></th></tr></thead><tbody>${rech}</tbody></table>
-        <p class="muted small">Summe: <b>${A.euro(erg.summeRechnungen)}</b> · Rechnungen „für alle“ werden gleichmäßig auf alle verteilt, die mitfahren. Belege werden verschlüsselt in der Planung gespeichert.</p>
+        <p class="muted small">Summe: <b>${A.euro(erg.summeRechnungen)}</b> · Rechnungen „für alle“ (bzw. „alle Ski“/„alle Snowboard“) werden gleichmäßig auf alle verteilt, die mitfahren (mit dieser Sportart). Belege werden verschlüsselt in der Planung gespeichert.</p>
       </div>
       <div class="card">
         <div class="toolbar"><h2 style="margin:0">Geplante Ausgaben</h2><span class="muted small">erwartete Zahlungen ohne Rechnung</span><div class="spacer"></div><button data-a="planNeu" class="primary">+ Geplante Ausgabe</button></div>
