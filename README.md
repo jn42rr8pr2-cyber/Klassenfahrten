@@ -55,6 +55,9 @@ MIT, © 2026 Felix Bartels (siehe LICENSE).
 - Teilnehmende: Spalte mit aktuellem Alter, 🎂 bei Geburtstag während der Fahrt (auch im Überblick).
 - Import: Spalte „m/w/d/o“ wird als Geschlecht erkannt.
 
+### Neu in 0.3.9
+- Teilnehmerliste für die Schulleitung im Layout der Schule (Begleitpersonen und SuS mit Nr., Nachname, Vorname, Geburtsdatum; „Genehmigt durch die Schulleitung“).
+
 ### Neu in 0.3.8
 - Ohne Export-Passwort keine Exporte. Der Haken „verschlüsseln“ gilt nur für den nächsten Export und springt danach wieder auf an.
 - Unverschlüsselter Export nur mit Angabe des Empfängers und Hinweis auf Datenminimierung; Exportprotokoll im Reiter Datenschutz.

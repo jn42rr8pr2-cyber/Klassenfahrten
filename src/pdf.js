@@ -48,19 +48,40 @@
     return `<dl>${z.map(([k, v]) => `<dt>${esc(k)}</dt><dd>${esc(v)}</dd>`).join('')}</dl>`;
   }
 
-  // 1. Teilnehmerliste zum Abstempeln durch die Schulleitung
-  function teilnehmerliste(plan, fahrt) {
+  // 1. Teilnehmerliste zur Genehmigung durch die Schulleitung (Layout nach Vorlage der Schule)
+  function schuleGenitiv(name) {
+    const n = String(name || '').trim();
+    if (!n) return '';
+    const m = /^(Gymnasium|Gemeinschaftsschule|Schule|Grundschule|Realschule|Gesamtschule|Berufsschule)\b\s*(.*)$/i.exec(n);
+    if (!m) return `– ${n}`;
+    const g = /schule$/i.test(m[1]) ? `der ${m[1]}` : `des ${m[1]}s`;
+    return `${g}${m[2] ? ' ' + m[2] : ''}`;
+  }
+  function ddmm(iso) { const [, mo, d] = String(iso || '').split('-'); return d && mo ? `${d}.${mo}.` : ''; }
+  function teilnehmerliste(plan, fahrt, begleiter) {
     const tn = teilnehmende(fahrt);
-    const zeilen = tn.map((s, i) => `<tr><td class="nr">${i + 1}</td><td>${esc(s.nachname)}</td><td>${esc(s.vorname)}</td><td>${esc(s.klasse)}</td><td>${dat(s.geburtsdatum)}</td></tr>`).join('');
-    const bg = begleitung(fahrt);
-    const inhalt = `${eckdaten(fahrt)}
-      <table><thead><tr><th class="nr">Nr.</th><th>Nachname</th><th>Vorname</th><th>Klasse</th><th>Geburtsdatum</th></tr></thead><tbody>${zeilen}</tbody></table>
-      <p>Teilnehmende Schülerinnen und Schüler: <b>${tn.length}</b>${bg.length ? ` · Begleitpersonen: <b>${bg.length}</b>` : ''}</p>
-      <div class="stempel">
-        <div><div class="feld">Stempel der Schule</div>Ort, Datum</div>
-        <div><div class="feld"></div>Unterschrift Schulleitung</div>
-      </div>`;
-    return seite('Teilnehmerliste', plan, fahrt, inhalt, 'Liste für die Schulleitung (Bestätigung der Schulveranstaltung).');
+    const bg = Array.isArray(begleiter) ? begleiter
+      : begleitung(fahrt).map((t) => { const w = t.replace(/^(frau|herr)\s+/i, '').split(/\s+/); return { nachname: w.slice(-1)[0], vorname: w.slice(0, -1).join(' '), geburtsdatum: '' }; });
+    const schule = (plan.dienststelle && plan.dienststelle.bezeichnung) || plan.schule || '';
+    const von = fahrt.von && fahrt.bis && fahrt.von.slice(0, 4) === fahrt.bis.slice(0, 4) ? ddmm(fahrt.von) : dat(fahrt.von);
+    const zeit = fahrt.von || fahrt.bis ? ` vom ${von} – ${dat(fahrt.bis || fahrt.von)}` : '';
+    const u = String(fahrt.unterkunft || '').trim();
+    const unterkunft = u ? (/hotel|haus|heim|gasthof|resort|camp|zentrum/i.test(u.split(/\s+/)[0]) ? ` in das ${u}` : ` (Unterkunft: ${u})`) : '';
+    const zeile = (p, i) => `<tr><td class="nr">${i + 1}</td><td>${esc(p.nachname)}</td><td>${esc(p.vorname)}</td><td>${dat(p.geburtsdatum)}</td></tr>`;
+    const tabelle = (liste) => `<table class="tl"><colgroup><col style="width:10mm"><col style="width:32%"><col style="width:32%"><col></colgroup>
+      <thead><tr><th>Nr.</th><th>Nachname</th><th>Vorname</th><th>Geburtsdatum</th></tr></thead><tbody>${liste.map(zeile).join('')}</tbody></table>`;
+    return `<!DOCTYPE html><html lang="de"><head><meta charset="utf-8"><title>Teilnehmerliste</title><style>${CSS}
+      body { font-size: 10.5pt; } p { margin: 0 0 3mm; }
+      .tl { margin: 1mm 0 6mm; font-size: 9.5pt; } .tl th, .tl td { border: 0.6pt solid #000; padding: 0.8mm 1.5mm; }
+      .tl th { background: none; } .tl td.nr { color: #000; } .tl tbody tr:nth-child(even) td { background: #d9d9d9; }
+      .gen { margin-top: 6mm; page-break-inside: avoid; } .gen .linie { margin-top: 22mm; width: 95mm; border-top: 0.8pt solid #000; padding-top: 1mm; }
+      </style></head><body>
+      <p>Teilnehmerliste ${esc(schuleGenitiv(schule))}</p>
+      <p>Für die ${esc(fahrt.name || 'Fahrt')}${esc(zeit)}${fahrt.ziel ? ' nach ' + esc(fahrt.ziel) : ''}${esc(unterkunft)}:</p>
+      <p>Begleiterinnen und Begleiter</p>${tabelle(bg)}
+      <p>Schülerinnen und Schüler</p>${tabelle(tn)}
+      <div class="gen">Genehmigt durch die Schulleitung:<div class="linie">Datum, Unterschrift, Schulstempel</div></div>
+      </body></html>`;
   }
 
   // 2. Teilnehmerdaten für die Reiseversicherung
