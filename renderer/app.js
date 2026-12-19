@@ -4,7 +4,14 @@
   const V = KfVorlagen, A = KfAbrechnung, I = KfImport, P = KfPdf;
   const $ = (s, r = document) => r.querySelector(s);
   const esc = P.esc;
-  const api = (n, ...a) => window.api.call(n, ...a);
+  const api = async (n, ...a) => {
+    try { return await window.api.call(n, ...a); }
+    catch (e) {
+      const m = /^\[([A-Z]+)\] ([\s\S]*)$/.exec(String(e.message || ''));
+      if (!m) throw e;
+      const x = new Error(m[2]); x.code = m[1]; throw x;
+    }
+  };
 
   let plan = null, pfad = '', tab = 'ueberblick', sperrModus = 'passwort', filterTn = 'alle', skiSpalten = true;
 
@@ -21,24 +28,52 @@
   const dateiname = (t) => `${t} ${fahrt().name}${fahrt().von ? ' ' + fahrt().von.slice(0, 4) : ''}`;
 
   // ---------- Speichern ----------
-  let speicherTimer = null, speichertGerade = false, nochmal = false;
+  let speicherTimer = null, speichertGerade = false, nochmal = false, konflikt = false;
   function geaendert() {
     $('#speicherStatus').textContent = 'Ungespeicherte Änderungen …';
     clearTimeout(speicherTimer);
     speicherTimer = setTimeout(speichern, 700);
   }
-  async function speichern() {
-    if (!plan || !$('#sperre').hidden) return;
+  async function speichern(erzwingen) {
+    speicherTimer = null;
+    if (!plan || !$('#sperre').hidden || (konflikt && !erzwingen)) return;
     if (speichertGerade) { nochmal = true; return; }
     speichertGerade = true;
     try {
-      await api('speichern', plan);
+      await api('speichern', plan, !!erzwingen);
+      konflikt = false; $('#konflikt').hidden = true;
       const d = new Date();
       $('#speicherStatus').textContent = `✓ verschlüsselt gespeichert ${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
-    } catch (e) { $('#speicherStatus').textContent = '⚠ Nicht gespeichert: ' + e.message; }
-    finally { speichertGerade = false; if (nochmal) { nochmal = false; speichern(); } }
+    } catch (e) {
+      if (e.code === 'KONFLIKT') { konflikt = true; $('#konflikt').hidden = false; $('#speicherStatus').textContent = '⚠ Nicht gespeichert: Konflikt'; }
+      else $('#speicherStatus').textContent = '⚠ Nicht gespeichert: ' + e.message;
+    } finally { speichertGerade = false; if (nochmal) { nochmal = false; speichern(); } }
   }
+  // Änderungen von anderen Geräten (iCloud o. ä.) übernehmen, wenn hier nichts Ungespeichertes ist.
+  async function fremdPruefen() {
+    if (!plan || !$('#sperre').hidden || konflikt || speichertGerade) return;
+    try {
+      const r = await api('pruefen');
+      if (!r.geaendert) return;
+      if (speicherTimer) { konflikt = true; $('#konflikt').hidden = false; return; }
+      if (r.passwort) { plan = null; $('#main').innerHTML = ''; await api('sperren'); return zeigeSperre('passwort', `Datei: ${pfad}`, 'Die Datei wurde auf einem anderen Gerät mit neuem Passwort gespeichert.'); }
+      plan = migriere(r.plan); await api('uebernehmen', r.hash);
+      render(); toast('Neuere Fassung von einem anderen Gerät geladen.');
+    } catch (e) { /* Datei gerade nicht lesbar (Synchronisation) – später erneut */ }
+  }
+  window.addEventListener('focus', fremdPruefen);
+  setInterval(fremdPruefen, 20000);
+  $('#btnKonfBehalten').onclick = () => speichern(true);
+  $('#btnKonfLaden').onclick = async () => {
+    try {
+      const r = await api('pruefen');
+      clearTimeout(speicherTimer); speicherTimer = null; konflikt = false; $('#konflikt').hidden = true;
+      if (r.plan) { plan = migriere(r.plan); await api('uebernehmen', r.hash); render(); toast('Andere Fassung geladen.'); }
+      else if (r.passwort) { plan = null; $('#main').innerHTML = ''; await api('sperren'); zeigeSperre('passwort', `Datei: ${pfad}`); }
+    } catch (e) { fehler(e); }
+  };
   window.addEventListener('beforeunload', () => { if (speicherTimer) { clearTimeout(speicherTimer); speichern(); } });
+  window.addEventListener('blur', () => { if (speicherTimer) { clearTimeout(speicherTimer); speichern(); } });
 
   // ---------- Start / Sperre ----------
   function zeigeSperre(modus, text, fehlertext) {
@@ -76,25 +111,23 @@
     try {
       const s = await api('start');
       pfad = s.pfad;
-      $('#pwMerken').disabled = !s.merkenMoeglich;
-      if (!s.merkenMoeglich) $('#pwMerken').checked = false;
       if (s.status === 'geladen') return geoeffnet(s.plan, s.pfad);
       if (s.status === 'neu') return zeigeSperre('neu', `Es gibt noch keine Planung unter ${s.pfad}. Lege ein Passwort fest (mind. 8 Zeichen). Ohne Passwort kann die Datei nicht geöffnet werden – bitte gut aufbewahren.`);
       zeigeSperre('passwort', `Datei: ${s.pfad}`, s.meldung);
     } catch (e) { zeigeSperre('passwort', '', e.message); }
   }
   $('#btnSperrOk').onclick = async () => {
-    const pw = $('#pw1').value, merken = $('#pwMerken').checked;
+    const pw = $('#pw1').value;
     try {
       if (sperrModus === 'neu') {
         if (pw.length < 8) throw new Error('Das Passwort muss mindestens 8 Zeichen haben.');
         if (pw !== $('#pw2').value) throw new Error('Die Passwörter stimmen nicht überein.');
         const p = V.neuerPlan(); p.aktiv = p.fahrten[0].id;
-        const pf = await api('neu-anlegen', pw, merken, p);
+        const pf = await api('neu-anlegen', pw, p);
         geoeffnet(p, pf); toast('Neue Planung angelegt.');
       } else {
         $('#btnSperrOk').disabled = true;
-        const r = await api('entsperren', pw, merken);
+        const r = await api('entsperren', pw);
         geoeffnet(r.plan, r.pfad);
       }
     } catch (e) { $('#sperrFehler').hidden = false; $('#sperrFehler').textContent = e.message; }
@@ -117,7 +150,6 @@
       <button type="button" data-m="oeffnen">Andere Planung öffnen …</button><span class="muted small">Vorhandene .kfp-Datei wählen.</span>
       <button type="button" data-m="neu">Neue Planung …</button><span class="muted small">Leere Planung in einer neuen Datei.</span>
       <button type="button" data-m="pw">Passwort ändern …</button><span class="muted small"></span>
-      <button type="button" data-m="vergessen">Gemerktes Passwort vergessen</button><span class="muted small">Beim nächsten Start wird nach dem Passwort gefragt.</span>
       <button type="button" data-m="sperren">Jetzt sperren</button><span class="muted small">Planung schließen, Passwort erneut eingeben.</span>
     </div>`, [['Schließen']], async (form) => {
     form.onclick = async (e) => {
@@ -128,8 +160,7 @@
         if (m === 'unter') { const p = await api('speichern-unter', plan); if (p) { pfad = p; $('#pfad').textContent = p; toast('Gespeichert unter ' + p); } }
         if (m === 'oeffnen') $('#btnAndereDatei').click();
         if (m === 'neu') $('#btnNeueDatei').click();
-        if (m === 'vergessen') { await api('passwort-vergessen'); toast('Passwort wird nicht mehr gemerkt.'); }
-        if (m === 'sperren') { await api('passwort-vergessen'); plan = null; $('#main').innerHTML = ''; zeigeSperre('passwort', `Datei: ${pfad}`); }
+        if (m === 'sperren') { await api('sperren'); plan = null; $('#main').innerHTML = ''; zeigeSperre('passwort', `Datei: ${pfad}`); }
         if (m === 'pw') passwortAendern();
       } catch (err) { fehler(err); }
     };
@@ -139,10 +170,10 @@
       <label>Altes Passwort <input name="alt" type="password"></label>
       <label>Neues Passwort <input name="neu" type="password"></label>
       <label>Neues Passwort wiederholen <input name="neu2" type="password"></label>
-      <label class="check"><input name="merken" type="checkbox" checked> auf diesem Gerät merken</label>`,
+`,
     [['Abbrechen'], ['Ändern', 'primary', async (d) => {
       if (d.neu !== d.neu2) throw new Error('Die neuen Passwörter stimmen nicht überein.');
-      await api('passwort-aendern', d.alt, d.neu, !!d.merken, plan);
+      await api('passwort-aendern', d.alt, d.neu, plan);
       toast('Passwort geändert. Auf anderen Geräten neu eingeben.');
     }]]);
   }
@@ -440,7 +471,21 @@
         <td>${inp(x, 'notiz', 'e-n-' + x.id, 'placeholder="z. B. Anzahlung"')}</td>
         <td><button class="mini" data-a="einLoeschen" title="löschen">✕</button></td>
       </tr>`).join('');
-    const rech = f.rechnungen.map((x) => {
+    const geplant = f.rechnungen.filter((x) => x.geplant);
+    const plan_ = geplant.map((x) => {
+      const n = (x.schuelerIds || []).length;
+      return `<tr data-obj="rech" data-id="${esc(x.id)}">
+        <td><input type="date" data-f="datum" data-fk="r-d-${esc(x.id)}" value="${esc(x.datum)}" title="erwartet am"></td>
+        <td>${inp(x, 'titel', 'r-t-' + x.id, 'placeholder="z. B. Eintritt Therme"')}</td>
+        <td class="z"><input data-f="betragCent" data-typ="cent" data-fk="r-b-${esc(x.id)}" value="${A.euro(x.betragCent, true)}"></td>
+        <td><select data-f="fuer" data-fk="r-f-${esc(x.id)}"><option value="alle" ${x.fuer !== 'einzeln' ? 'selected' : ''}>alle Teilnehmenden</option><option value="einzeln" ${x.fuer === 'einzeln' ? 'selected' : ''}>einzelne SuS</option></select>
+          ${x.fuer === 'einzeln' ? `<button class="link" data-a="rechSus">${n ? `${n} SuS` : 'SuS wählen …'}</button>` : ''}</td>
+        <td class="cb"><input type="checkbox" data-f="gutschrift" data-fk="r-g-${esc(x.id)}" ${x.gutschrift ? 'checked' : ''} title="erwartete Gutschrift/Zuschuss"></td>
+        <td class="nowrap"><button class="mini" data-a="planIstDa" title="Rechnung ist eingegangen: in die Rechnungen verschieben">✓ Rechnung liegt vor</button></td>
+        <td><button class="mini" data-a="rechLoeschen" title="löschen">✕</button></td>
+      </tr>`;
+    }).join('');
+    const rech = f.rechnungen.filter((x) => !x.geplant).map((x) => {
       const n = (x.schuelerIds || []).length;
       return `<tr data-obj="rech" data-id="${esc(x.id)}">
         <td><input type="date" data-f="datum" data-fk="r-d-${esc(x.id)}" value="${esc(x.datum)}"></td>
@@ -466,8 +511,10 @@
       <div class="kennz">
         <div><b>${A.euro(erg.summeEinzahlungen)}</b><span>Einzahlungen</span></div>
         <div><b>${A.euro(erg.summeRechnungen)}</b><span>Rechnungen</span></div>
-        <div><b>${A.euro(erg.kasse)}</b><span>Kassenstand</span></div>
-        <div><b>${A.euro(erg.summeRueckzahlung)}</b><span>Rückzahlungen</span></div>
+        <div><b>${A.euro(erg.kasse)}</b><span>Kassenstand aktuell</span></div>
+        ${geplant.length ? `<div><b>${A.euro(erg.summeGeplant)}</b><span>Geplante Ausgaben</span></div>
+        <div><b>${A.euro(erg.kasseErwartet)}</b><span>Kassenstand voraussichtlich</span></div>` : ''}
+        <div><b>${A.euro(erg.summeRueckzahlung)}</b><span>Rückzahlungen${geplant.length ? ' voraussichtl.' : ''}</span></div>
         <div><b>${A.euro(erg.summeNachzahlung)}</b><span>Nachzahlungen</span></div>
         <div><b>${A.euro(erg.rest)}</b><span>Rest in der Kasse</span></div>
       </div>
@@ -478,6 +525,11 @@
         <p class="muted small">Summe: <b>${A.euro(erg.summeRechnungen)}</b> · Rechnungen „für alle“ werden gleichmäßig auf alle verteilt, die mitfahren. Belege werden verschlüsselt in der Planung gespeichert.</p>
       </div>
       <div class="card">
+        <div class="toolbar"><h2 style="margin:0">Geplante Ausgaben</h2><span class="muted small">erwartete Zahlungen ohne Rechnung</span><div class="spacer"></div><button data-a="planNeu" class="primary">+ Geplante Ausgabe</button></div>
+        ${geplant.length ? `<table class="edit"><thead><tr><th>erwartet am</th><th>Posten</th><th class="z">Betrag €</th><th>für</th><th title="Gutschrift/Zuschuss">Gutschr.</th><th></th><th></th></tr></thead><tbody>${plan_}</tbody></table>
+        <p class="muted small">Summe: <b>${A.euro(erg.summeGeplant)}</b> · Geht in die voraussichtlichen Kosten und Rückzahlungen ein. Liegt die Rechnung vor: Betrag anpassen und „Rechnung liegt vor“.</p>` : '<p class="muted small">Keine geplanten Ausgaben. Hier trägst du Kosten ein, die noch kommen (z. B. Eintritte, Rückfahrt), damit die Rückzahlung realistisch berechnet wird.</p>'}
+      </div>
+      <div class="card">
         <div class="toolbar"><h2 style="margin:0">Einzahlungen</h2><div class="spacer"></div>
           <button data-a="einAlle" title="Für alle Teilnehmenden denselben Betrag eintragen">Für alle …</button>
           <button data-a="einNeu" class="primary">+ Einzahlung</button></div>
@@ -485,7 +537,7 @@
         <p class="muted small">Summe: <b>${A.euro(erg.summeEinzahlungen)}</b></p>
       </div>
     <div class="card">
-      <h2>Kosten und Rückzahlung je Schüler/in</h2>
+      <h2>Kosten und Rückzahlung je Schüler/in${geplant.length ? ' <span class="muted small">(voraussichtlich, inkl. geplanter Ausgaben)</span>' : ''}</h2>
       ${erg.hinweise.map((h) => `<div class="hinweisbox klein">${esc(h)}</div>`).join('')}
       <p class="muted small">Ausgezahlt wird der größtmögliche Betrag: Jede Rückzahlung ist auf ganze Cent abgerundet, in der Kasse bleiben höchstens ${Math.max(erg.personen - 1, 0)} Cent (${erg.personen} Personen).</p>
       ${erg.liste.length ? `<table class="erg"><thead><tr><th>Name</th><th class="z">eingezahlt</th><th class="z">Anteil gemeinsam</th><th class="z">Einzelkosten</th><th class="z">Gesamtkosten</th><th class="z">Rückzahlung</th><th class="z">Nachzahlung</th></tr></thead><tbody>${ergZeilen}</tbody></table>` : '<p class="muted">Noch keine Teilnehmenden („fährt mit“) oder Einzahlungen.</p>'}
@@ -637,9 +689,10 @@
       <ul class="liste">
         <li>Die Planung liegt nur in <b>einer verschlüsselten Datei</b> (AES-256-GCM, Schlüssel aus deinem Passwort mit scrypt). Ohne Passwort ist sie nicht lesbar, auch nicht in iCloud.</li>
         <li>Das Programm baut <b>keine Internetverbindung</b> auf. Daten verlassen den Rechner nur als PDF, die du selbst speicherst.</li>
-        <li>„Passwort merken“ legt das Passwort mit dem Schutz des Betriebssystems ab (Windows: DPAPI, macOS: Schlüsselbund). Auf geteilten Rechnern nicht merken und „Datei → Jetzt sperren“ nutzen.</li>
+        <li>Das Passwort wird bei jedem Start abgefragt und nirgends gespeichert. Beim Verlassen des Rechners „Datei → Jetzt sperren“ nutzen.</li>
         <li>Nur erforderliche Daten erfassen (Datenminimierung, Art. 5 DSGVO). Keine Gesundheitsdaten.</li>
         <li>Nach Abschluss der Fahrt und der Abrechnung die Daten löschen. Aufbewahrungsfristen für die Abrechnung (Schulverwaltung) beachten: dafür genügt das Abrechnungs-PDF.</li>
+        <li>Geräteübergreifend: Datei in iCloud Drive (oder einen anderen synchronisierten Ordner) legen. Änderungen anderer Geräte werden automatisch geladen; überschrieben wird nie ungefragt.</li>
         <li>Neben der Datei liegt eine Sicherung der vorigen Fassung (<code>.kfp.bak</code>, ebenfalls verschlüsselt).</li>
       </ul>
       <h2>Daten löschen</h2>
@@ -652,6 +705,8 @@
   // ---------- Aktionen ----------
   const verschiebe = (arr, el, d) => { const i = arr.indexOf(el), j = i + d; if (i < 0 || j < 0 || j >= arr.length) return; [arr[i], arr[j]] = [arr[j], arr[i]]; };
   const AKTIONEN = {
+    planNeu: () => { fahrt().rechnungen.push({ id: V.neueId('r'), titel: '', betragCent: 0, datum: '', fuer: 'alle', schuelerIds: [], gutschrift: false, beleg: null, geplant: true }); geaendert(); render(); },
+    planIstDa: (b, x) => { x.geplant = false; x.datum = heuteIso(); geaendert(); render(); toast(`„${x.titel || 'Ausgabe'}“ ist jetzt eine Rechnung. Beleg kannst du dort anhängen.`); },
     ziNeu: () => { const f = fahrt(); f.zimmer.push({ id: V.neueId('z'), name: String(f.zimmer.length + 1), betten: '4', notiz: '' }); geaendert(); render(); },
     ziMehr: () => dialog('Mehrere Zimmer anlegen', `<label>Anzahl <input name="n" value="6"></label><label>Betten je Zimmer <input name="b" value="4"></label><label>Nummern ab <input name="ab" value="1"></label>`,
       [['Abbrechen'], ['Anlegen', 'primary', (d) => {

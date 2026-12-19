@@ -1,5 +1,5 @@
 // Klassenfahrten – Hauptprozess (Electron)
-const { app, BrowserWindow, ipcMain, dialog, shell, safeStorage, session } = require('electron');
+const { app, BrowserWindow, ipcMain, dialog, shell, session } = require('electron');
 const path = require('path');
 const fs = require('fs');
 const K = require('./src/krypto');
@@ -56,30 +56,27 @@ function einstSetzen(neu) {
 }
 const planPfad = () => einst().pfad || path.join(app.getPath('downloads'), STANDARD_NAME);
 
-// Passwort auf diesem Gerät merken (Windows: DPAPI, macOS: Schlüsselbund) – nur wenn gewünscht.
-function passwortMerken(pw) {
-  if (!safeStorage.isEncryptionAvailable()) return false;
-  einstSetzen({ passwort: safeStorage.encryptString(pw).toString('base64') });
-  return true;
-}
-function gemerktesPasswort() {
-  const p = einst().passwort;
-  if (!p || !safeStorage.isEncryptionAvailable()) return null;
-  try { return safeStorage.decryptString(Buffer.from(p, 'base64')); } catch (e) { return null; }
-}
-
 // ---------- Speichern / Laden ----------
 let sk = null;          // abgeleiteter Schlüssel der offenen Datei
 const MAX_PLAN = 300e6;
 
-function schreibe(pfad, plan) {
+// Geräteübergreifend (z. B. iCloud): Prüfsumme der Fassung, die dieses Fenster zuletzt gelesen
+// oder geschrieben hat. Hat sich die Datei seitdem geändert, wird nicht überschrieben.
+let stand = null;
+const pruefsumme = (pfad) => (fs.existsSync(pfad) ? require('crypto').createHash('sha256').update(fs.readFileSync(pfad)).digest('hex') : null);
+
+function schreibe(pfad, plan, erzwingen) {
   if (!sk) throw new Error('Keine Datei entsperrt.');
+  if (!erzwingen && pfad === planPfad() && stand && pruefsumme(pfad) !== stand) {
+    const e = new Error('Die Datei wurde inzwischen auf einem anderen Gerät geändert.'); e.code = 'KONFLIKT'; throw e;
+  }
   const buf = K.verschluesseln(plan, sk);
   const tmp = pfad + '.tmp';
   fs.mkdirSync(path.dirname(pfad), { recursive: true });
   fs.writeFileSync(tmp, buf);
   if (fs.existsSync(pfad)) fs.copyFileSync(pfad, pfad + '.bak');   // vorige Fassung als Sicherung
   fs.renameSync(tmp, pfad);
+  stand = require('crypto').createHash('sha256').update(buf).digest('hex');
   return pfad;
 }
 function lies(pfad, pw) {
@@ -88,39 +85,42 @@ function lies(pfad, pw) {
   if (!K.istVerschluesselt(buf)) throw new Error(`${path.basename(pfad)} ist keine Klassenfahrten-Datei.`);
   const r = K.entschluesseln(buf, pw);
   sk = r.sk;
+  stand = require('crypto').createHash('sha256').update(buf).digest('hex');
   return r.daten;
 }
 
-// Start: letzten Speicherstand automatisch einlesen
+// Start: letzten Speicherstand öffnen – das Passwort wird immer abgefragt und nie gespeichert.
 handle('start', async () => {
+  if (einst().passwort) einstSetzen({ passwort: undefined });   // früher gemerktes Passwort (bis v0.3.0) löschen
   const pfad = planPfad();
-  const info = { pfad, merkenMoeglich: safeStorage.isEncryptionAvailable(), gemerkt: !!einst().passwort };
-  if (!fs.existsSync(pfad)) return { ...info, status: 'neu' };
-  const pw = gemerktesPasswort();
-  if (pw) {
-    try { return { ...info, status: 'geladen', plan: lies(pfad, pw) }; }
-    catch (e) { return { ...info, status: 'passwort', meldung: e.code === 'PASSWORT' ? 'Das gemerkte Passwort passt nicht mehr (wurde es auf einem anderen Gerät geändert?).' : e.message }; }
-  }
-  return { ...info, status: 'passwort' };
+  return { pfad, status: fs.existsSync(pfad) ? 'passwort' : 'neu' };
 });
 
-handle('entsperren', async (pw, merken) => {
-  const plan = lies(planPfad(), pw);
-  if (merken) passwortMerken(pw); else einstSetzen({ passwort: undefined });
-  return { plan, pfad: planPfad() };
-});
+handle('entsperren', async (pw) => ({ plan: lies(planPfad(), pw), pfad: planPfad() }));
 
 // Neue Datei am aktuellen Speicherort anlegen (nur wenn dort noch keine liegt)
-handle('neu-anlegen', async (pw, merken, plan) => {
+handle('neu-anlegen', async (pw, plan) => {
   if (String(pw).length < 8) throw new Error('Das Passwort muss mindestens 8 Zeichen haben.');
   if (fs.existsSync(planPfad())) throw new Error('Am Speicherort liegt bereits eine Datei.');
-  sk = K.neuerSchluessel(pw);
+  sk = K.neuerSchluessel(pw); stand = null;
   schreibe(planPfad(), plan);
-  if (merken) passwortMerken(pw); else einstSetzen({ passwort: undefined });
   return planPfad();
 });
 
-handle('speichern', async (plan) => schreibe(planPfad(), plan));
+handle('speichern', async (plan, erzwingen) => schreibe(planPfad(), plan, !!erzwingen));
+
+// Hat ein anderes Gerät die Datei geändert? Dann neue Fassung liefern (ohne Passwort, solange es gleich ist).
+handle('pruefen', async () => {
+  const pfad = planPfad();
+  if (!sk || !stand || !fs.existsSync(pfad)) return { geaendert: false };
+  const buf = fs.readFileSync(pfad);
+  const h = require('crypto').createHash('sha256').update(buf).digest('hex');
+  if (h === stand) return { geaendert: false };
+  const daten = K.entschluesselnMitSchluessel(buf, sk);
+  if (!daten) return { geaendert: true, passwort: true };
+  return { geaendert: true, plan: daten, hash: h };
+});
+handle('uebernehmen', async (hash) => { stand = String(hash); return true; });
 
 // Speicherort ändern: aktuelle Planung an neuen Ort schreiben und dort weiterarbeiten
 handle('speichern-unter', async (plan) => {
@@ -141,10 +141,9 @@ handle('datei-waehlen', async () => {
     filters: [{ name: 'Klassenfahrten-Planung', extensions: ['kfp'] }]
   });
   if (r.canceled || !r.filePaths[0]) return null;
-  sk = null;
-  const gemerkt = einst().passwort;
-  einstSetzen({ pfad: r.filePaths[0], passwort: undefined });
-  return { pfad: r.filePaths[0], warGemerkt: !!gemerkt };
+  sk = null; stand = null;
+  einstSetzen({ pfad: r.filePaths[0] });
+  return { pfad: r.filePaths[0] };
 });
 
 // Standardpfad (Downloads) wiederherstellen bzw. neuen leeren Ort wählen
@@ -155,23 +154,22 @@ handle('neue-datei-ort', async () => {
   });
   if (r.canceled || !r.filePath) return null;
   if (fs.existsSync(r.filePath)) throw new Error('Dort liegt bereits eine Datei. Bitte einen anderen Namen wählen oder die Datei öffnen.');
-  sk = null;
-  einstSetzen({ pfad: r.filePath, passwort: undefined });
+  sk = null; stand = null;
+  einstSetzen({ pfad: r.filePath });
   return r.filePath;
 });
 
-handle('passwort-aendern', async (alt, neu, merken, plan) => {
+handle('passwort-aendern', async (alt, neu, plan) => {
   if (String(neu).length < 8) throw new Error('Das neue Passwort muss mindestens 8 Zeichen haben.');
   K.entschluesseln(fs.readFileSync(planPfad()), alt);   // prüft das alte Passwort
   sk = K.neuerSchluessel(neu);
   schreibe(planPfad(), plan);
   const bak = planPfad() + '.bak';
   if (fs.existsSync(bak)) fs.rmSync(bak, { force: true });  // Sicherung mit altem Passwort entfernen
-  if (merken) passwortMerken(neu); else einstSetzen({ passwort: undefined });
   return true;
 });
 
-handle('passwort-vergessen', async () => { einstSetzen({ passwort: undefined }); return true; });
+handle('sperren', async () => { sk = null; stand = null; return true; });
 
 // ---------- Import / Belege ----------
 const MAX_DATEI = 20e6;

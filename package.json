@@ -1,6 +1,6 @@
 {
   "name": "klassenfahrten",
-  "version": "0.3.0",
+  "version": "0.3.1",
   "description": "Klassenfahrten planen (Schneefahrt): Checkliste, Teilnehmende, Abrechnung, PDF-Listen",
   "main": "main.js",
   "scripts": {

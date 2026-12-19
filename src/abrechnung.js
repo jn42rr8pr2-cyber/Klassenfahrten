@@ -36,7 +36,12 @@
     return [...new Set(ids)];
   }
 
-  function berechne(fahrt) {
+  // Geplante Ausgaben (rechnung.geplant) sind erwartete Zahlungen ohne Rechnung. Sie fließen in die
+  // voraussichtlichen Kosten und Rückzahlungen ein, nicht in den aktuellen Kassenstand.
+  // opt.ohneGeplant: nur vorliegende Rechnungen berücksichtigen.
+  function berechne(fahrt, opt) {
+    opt = opt || {};
+    fahrt = { ...fahrt, rechnungen: fahrt.rechnungen.filter((r) => !(opt.ohneGeplant && r.geplant)) };
     // Personen in der Abrechnung: Teilnehmende + alle, die eine Einzahlung oder Einzelrechnung haben.
     const inAbr = new Set(teilnehmende(fahrt).map((s) => s.id));
     for (const e of fahrt.einzahlungen) if (e.schuelerId) inAbr.add(e.schuelerId);
@@ -57,11 +62,12 @@
       const z = zeilen.get(e.schuelerId);
       if (z) z.einzahlungCent += e.betragCent;
     }
-    let summeRechnungen = 0, nichtVerteilt = 0;
+    let summeRechnungen = 0, summeGeplant = 0, nichtVerteilt = 0;
     fahrt.rechnungen.forEach((r, i) => {
       const vz = r.gutschrift ? -1n : 1n;
       const g = gruppen[i];
-      summeRechnungen += (r.gutschrift ? -1 : 1) * r.betragCent;
+      if (r.geplant) summeGeplant += (r.gutschrift ? -1 : 1) * r.betragCent;
+      else summeRechnungen += (r.gutschrift ? -1 : 1) * r.betragCent;
       if (!g.length) { nichtVerteilt += (r.gutschrift ? -1 : 1) * r.betragCent; return; }
       const anteil = vz * BigInt(r.betragCent) * (L / BigInt(g.length));
       for (const id of g) {
@@ -86,13 +92,14 @@
       };
     });
     const summeEinzahlungen = fahrt.einzahlungen.reduce((a, e) => a + e.betragCent, 0);
-    const kasse = summeEinzahlungen - summeRechnungen;        // Kontostand nach allen Rechnungen
-    const rest = kasse - summeRueck;                           // bleibt nach Auszahlung in der Kasse
+    const kasse = summeEinzahlungen - summeRechnungen;        // Kontostand nach vorliegenden Rechnungen
+    const kasseErwartet = kasse - summeGeplant;                // nach Zahlung der geplanten Ausgaben
+    const rest = kasseErwartet - summeRueck;                   // bleibt nach Auszahlung in der Kasse
     if (nichtVerteilt) hinweise.push(`Nicht verteilt: ${euro(nichtVerteilt)}.`);
     const ohneZuordnung = fahrt.einzahlungen.filter((e) => !zeilen.has(e.schuelerId));
     if (ohneZuordnung.length) hinweise.push(`${ohneZuordnung.length} Einzahlung(en) ohne Zuordnung zu Teilnehmenden.`);
     return {
-      liste, personen: personen.length, summeEinzahlungen, summeRechnungen, kasse,
+      liste, personen: personen.length, summeEinzahlungen, summeRechnungen, summeGeplant, kasse, kasseErwartet,
       summeRueckzahlung: liste.filter((z) => z.rueckzahlungCent > 0).reduce((a, z) => a + z.rueckzahlungCent, 0),
       summeNachzahlung: -liste.filter((z) => z.rueckzahlungCent < 0).reduce((a, z) => a + z.rueckzahlungCent, 0),
       rest, hinweise

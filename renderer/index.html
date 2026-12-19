@@ -27,6 +27,11 @@
   <button data-tab="a1" id="tabA1">A1-Bescheinigung</button>
   <button data-tab="datenschutz">Datenschutz</button>
 </nav>
+<div id="konflikt" class="warnbox konflikt" hidden>
+  <b>Die Planung wurde auf einem anderen Gerät geändert.</b> Deine letzten Änderungen hier sind noch nicht gespeichert.
+  <button id="btnKonfLaden">Andere Fassung laden</button>
+  <button id="btnKonfBehalten" class="danger">Meine Fassung behalten (überschreibt)</button>
+</div>
 <main id="main"></main>
 
 <!-- Sperrbildschirm: Datei entsperren oder neu anlegen -->
@@ -38,7 +43,6 @@
     <div id="sperrFehler" class="warnbox" hidden></div>
     <label>Passwort <input id="pw1" type="password" autocomplete="off"></label>
     <label id="pw2Zeile">Passwort wiederholen <input id="pw2" type="password" autocomplete="off"></label>
-    <label class="check"><input id="pwMerken" type="checkbox" checked> Passwort auf diesem Gerät merken (automatisch öffnen)</label>
     <div class="dlgbtn"><button id="btnSperrOk" class="primary">Entsperren</button></div>
     <div class="sperrlinks">
       <button class="link" id="btnAndereDatei">Andere Datei öffnen …</button>
