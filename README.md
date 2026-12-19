@@ -55,7 +55,12 @@ MIT, © 2026 Felix Bartels (siehe LICENSE).
 - Teilnehmende: Spalte mit aktuellem Alter, 🎂 bei Geburtstag während der Fahrt (auch im Überblick).
 - Import: Spalte „m/w/d/o“ wird als Geschlecht erkannt.
 
-### Neu in 0.4.0
+### Neu in 0.4.1
+
+- Zimmer: Filter „Alle / Mädchen / Jungen“. Jedes Zimmer bekommt die Angabe Mädchen oder Jungen; im Filter erscheinen nur passende Zimmer und Teilnehmende (divers/ohne Angabe immer). Neue Zimmer übernehmen den aktiven Filter. ⚠ markiert unpassende Zuteilungen.
+- PDF Zimmeraufteilung: je eine Seite Jungenzimmer und Mädchenzimmer, nur Vornamen (bei gleichem Vornamen mit Nachnamen-Initial).
+
+## Neu in 0.4.0
 - Zwei-Faktor mit Google Authenticator & Co. (Datei → „Zwei-Faktor (Authenticator) …“): Einrichtung per QR-Code, danach beim Öffnen Passwort und 6-stelliger Code. 10 Notfallcodes (einmalig nutzbar, nur als Hash gespeichert), neue Notfallcodes und Abschalten nur mit gültigem Code. Die Planung geht erst nach gültigem Code an die Oberfläche; das Geheimnis bleibt im Hauptprozess. Grenze: Der Code schützt die App, die Datei ist weiterhin durch das Passwort verschlüsselt.
 
 ### Neu in 0.3.9

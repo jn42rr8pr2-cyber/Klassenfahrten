@@ -153,11 +153,15 @@ test('A1-Formular wird ausgefüllt', async () => {
 
 test('Zimmer- und Sportart-PDF', () => {
   const plan = V.neuerPlan(); const f = plan.fahrten[0];
-  f.zimmer = [{ id: 'z1', name: '7', betten: '4' }];
+  f.zimmer = [{ id: 'z1', name: '7', betten: '4', art: 'm' }, { id: 'z2', name: '8', betten: '4', art: 'w' }];
   f.schueler.push({ id: 'a', nachname: 'Ski', vorname: 'A', teilnahme: 'ja', sportart: 'Ski', zimmerId: 'z1' },
-    { id: 'b', nachname: 'Board', vorname: 'B', teilnahme: 'ja', sportart: 'Snowboard' });
+    { id: 'b', nachname: 'Board', vorname: 'B', teilnahme: 'ja', sportart: 'Snowboard' },
+    { id: 'c', nachname: 'Muster', vorname: 'Lea', teilnahme: 'ja', zimmerId: 'z2' },
+    { id: 'd', nachname: 'Probe', vorname: 'Lea', teilnahme: 'ja', zimmerId: 'z2' });
   const z = P.zimmer(plan, f);
-  assert.ok(z.includes('Zimmer 7') && z.includes('Noch ohne Zimmer'));
+  assert.ok(z.includes('Jungenzimmer') && z.includes('Mädchenzimmer'));
+  assert.ok(z.includes('Lea M.') && z.includes('Lea P.') && !z.includes('Muster'));
+  assert.ok(!z.includes('Weitere Zimmer'));
   const nurBoard = P.sportarten(plan, f, 'Snowboard');
   assert.ok(nurBoard.includes('Board') && !nurBoard.includes('>Ski<'));
   assert.ok(P.sportarten(plan, f, '').includes('page-break-before'));

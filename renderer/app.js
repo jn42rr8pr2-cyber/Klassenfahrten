@@ -557,26 +557,37 @@
 
 
   // ---------- Zimmer ----------
+  // Filter Mädchen/Jungen: zeigt nur passende Zimmer (und Zimmer ohne Zuordnung) sowie nur passende SuS.
+  // SuS mit „d“/„o“ oder ohne Angabe erscheinen in beiden Filtern.
+  let ziFilter = '';
+  const ZI_ART = { w: 'Mädchen', m: 'Jungen' };
+  const passtSus = (s) => !ziFilter || !['w', 'm'].includes(s.geschlecht) || s.geschlecht === ziFilter;
+  const passtZi = (z) => !ziFilter || !z.art || z.art === ziFilter;
   function zimmerTab() {
     const f = fahrt();
-    const tn = A.teilnehmende(f).sort(sortName);
-    const ohne = tn.filter((s) => !f.zimmer.some((z) => z.id === s.zimmerId));
-    const opt = (s) => `<select data-a2="zuweisen" data-sid="${esc(s.id)}"><option value="">– kein Zimmer –</option>${f.zimmer.map((z) => `<option value="${esc(z.id)}" ${s.zimmerId === z.id ? 'selected' : ''}>Zimmer ${esc(z.name)}</option>`).join('')}</select>`;
-    const karten = f.zimmer.map((z) => {
-      const l = tn.filter((s) => s.zimmerId === z.id);
+    const alle = A.teilnehmende(f).sort(sortName);
+    const tn = alle.filter(passtSus);
+    const ohne = alle.filter((s) => !f.zimmer.some((z) => z.id === s.zimmerId));
+    const falsch = (s, z) => z && z.art && ['w', 'm'].includes(s.geschlecht) && s.geschlecht !== z.art;
+    const opt = (s) => `<select data-a2="zuweisen" data-sid="${esc(s.id)}"><option value="">– kein Zimmer –</option>${f.zimmer.filter((z) => passtZi(z) || s.zimmerId === z.id).map((z) => `<option value="${esc(z.id)}" ${s.zimmerId === z.id ? 'selected' : ''}>Zimmer ${esc(z.name)}${z.art ? ' (' + ZI_ART[z.art] + ')' : ''}</option>`).join('')}</select>`;
+    const karten = f.zimmer.filter(passtZi).map((z) => {
+      const l = alle.filter((s) => s.zimmerId === z.id);
       const voll = z.betten && l.length > Number(z.betten);
       return `<div class="card zimmer ${voll ? 'ueber' : ''}" data-obj="zi" data-id="${esc(z.id)}">
         <div class="toolbar"><label>Zimmer <input data-f="name" data-fk="zi-n-${esc(z.id)}" value="${esc(z.name)}" style="width:80px"></label>
           <label>Betten <input data-f="betten" data-fk="zi-b-${esc(z.id)}" value="${esc(z.betten)}" inputmode="numeric" style="width:50px"></label>
+          <select data-f="art" title="Mädchen- oder Jungenzimmer"><option value="">–</option><option value="w" ${z.art === 'w' ? 'selected' : ''}>Mädchen</option><option value="m" ${z.art === 'm' ? 'selected' : ''}>Jungen</option></select>
           <span class="${voll ? 'warn' : 'muted'} small">${l.length} belegt</span><div class="spacer"></div><button class="mini" data-a="ziLoeschen" title="Zimmer löschen">✕</button></div>
         <input data-f="notiz" data-fk="zi-x-${esc(z.id)}" value="${esc(z.notiz)}" placeholder="Notiz (z. B. Etage, Betreuung)" style="width:100%;margin-bottom:6px">
-        <ul class="bewohner">${l.map((s) => `<li>${esc(name(s))} <span class="muted small">${esc(s.klasse)}</span> <button class="mini" data-a="ziRaus" data-sid="${esc(s.id)}" title="aus dem Zimmer nehmen">✕</button></li>`).join('') || '<li class="muted small">leer</li>'}</ul>
+        <ul class="bewohner">${l.map((s) => `<li>${esc(name(s))} <span class="muted small">${esc(s.klasse)}</span>${falsch(s, z) ? ' <span class="warn small" title="Geschlecht passt nicht zum Zimmer">⚠</span>' : ''} <button class="mini" data-a="ziRaus" data-sid="${esc(s.id)}" title="aus dem Zimmer nehmen">✕</button></li>`).join('') || '<li class="muted small">leer</li>'}</ul>
       </div>`;
     }).join('');
+    const fb = (w, t) => `<button class="${ziFilter === w ? 'primary' : ''}" data-a="ziFilter" data-w="${w}">${t}</button>`;
     return `<div class="toolbar"><button class="primary" data-a="ziNeu">+ Zimmer</button><button data-a="ziMehr">Mehrere anlegen …</button>
-      <span class="muted small">${tn.length} Teilnehmende, ${tn.length - ohne.length} zugeteilt. Berücksichtigt werden alle mit „fährt mit“.</span></div>
+      <span class="muted small">Anzeigen:</span>${fb('', 'Alle')}${fb('w', 'Mädchen')}${fb('m', 'Jungen')}
+      <span class="muted small">${alle.length} Teilnehmende, ${alle.length - ohne.length} zugeteilt${ziFilter ? ` · gezeigt: ${tn.length}` : ''}. Berücksichtigt werden alle mit „fährt mit“.</span></div>
       <div class="zilayout"><div class="zigrid">${karten || '<p class="muted">Noch keine Zimmer.</p>'}</div>
-      <div class="card zuteilung"><h2>Zuteilung</h2>${tn.length ? `<table>${tn.map((s) => `<tr class="${s.zimmerId && f.zimmer.some((z) => z.id === s.zimmerId) ? '' : 'offen'}"><td>${esc(name(s))}</td><td>${opt(s)}</td></tr>`).join('')}</table>` : '<p class="muted">Keine Teilnehmenden.</p>'}</div></div>`;
+      <div class="card zuteilung"><h2>Zuteilung</h2>${tn.length ? `<table>${tn.map((s) => `<tr class="${s.zimmerId && f.zimmer.some((z) => z.id === s.zimmerId) ? '' : 'offen'}"><td>${esc(name(s))}${s.geschlecht ? ` <span class="muted small">${esc(s.geschlecht)}</span>` : ''}${falsch(s, f.zimmer.find((z) => z.id === s.zimmerId)) ? ' <span class="warn small" title="Geschlecht passt nicht zum Zimmer">⚠</span>' : ''}</td><td>${opt(s)}</td></tr>`).join('')}</table>` : '<p class="muted">Keine Teilnehmenden.</p>'}</div></div>`;
   }
   $('#main').addEventListener('change', (e) => {
     const el = e.target;
@@ -848,7 +859,7 @@
         <select id="sportWahl"><option value="">Ski und Snowboard (je eine Seite)</option><option value="Ski">nur Ski</option><option value="Snowboard">nur Snowboard</option><option value="ohne">ohne Angabe</option></select>
         <button class="primary" data-a="pdfSport" ${tn.length ? '' : 'disabled'}>PDF …</button></div>` : ''}
       ${zeile('pdfEssen', 'Verpflegung für die Unterkunft', `Anzahl vegetarisch/vegan und Liste mit Essenshinweisen. Vegetarisch: ${tn.filter((s) => s.vegetarisch && !s.vegan).length}, vegan: ${tn.filter((s) => s.vegan).length}, mit Hinweis: ${tn.filter((s) => s.essen).length}.`)}
-      ${zeile('pdfZi', 'Zimmeraufteilung', 'Zimmer mit Bewohnerinnen und Bewohnern (Bearbeitung im Reiter „Zimmer“).', (fahrt().zimmer || []).length ? (tn.filter((s) => !(fahrt().zimmer || []).some((z) => z.id === s.zimmerId)).length ? `${tn.filter((s) => !(fahrt().zimmer || []).some((z) => z.id === s.zimmerId)).length} noch ohne Zimmer.` : '') : 'Noch keine Zimmer angelegt.')}
+      ${zeile('pdfZi', 'Zimmeraufteilung', 'Je eine Seite Jungen- und Mädchenzimmer, nur Vornamen (Bearbeitung im Reiter „Zimmer“).', (fahrt().zimmer || []).length ? (tn.filter((s) => !(fahrt().zimmer || []).some((z) => z.id === s.zimmerId)).length ? `${tn.filter((s) => !(fahrt().zimmer || []).some((z) => z.id === s.zimmerId)).length} noch ohne Zimmer.` : '') : 'Noch keine Zimmer angelegt.')}
       ${zeile('pdfAbr', 'Abrechnung', 'Rechnungen, Einzahlungen, Kosten und Rück-/Nachzahlung je Schüler/in.')}
     </div>`;
   }
@@ -1123,12 +1134,14 @@
     planNeu: () => { fahrt().rechnungen.push({ id: V.neueId('r'), titel: '', betragCent: 0, datum: '', fuer: 'alle', schuelerIds: [], gutschrift: false, beleg: null, geplant: true }); geaendert(); render(); },
     indivSetzen: (b, x) => indivSetzen(x),
     planIstDa: (b, x) => { if (x.fuer === 'individuell' && !x.betragCent) x.betragCent = A.summeIndividuell(x, fahrt()); x.geplant = false; x.datum = heuteIso(); geaendert(); render(); toast(`„${x.titel || 'Ausgabe'}“ ist jetzt eine Rechnung. Beleg kannst du dort anhängen.`); },
-    ziNeu: () => { const f = fahrt(); f.zimmer.push({ id: V.neueId('z'), name: String(f.zimmer.length + 1), betten: '4', notiz: '' }); geaendert(); render(); },
-    ziMehr: () => dialog('Mehrere Zimmer anlegen', `<label>Anzahl <input name="n" value="6"></label><label>Betten je Zimmer <input name="b" value="4"></label><label>Nummern ab <input name="ab" value="1"></label>`,
+    ziFilter: (b) => { ziFilter = b.dataset.w || ''; render(); },
+    ziNeu: () => { const f = fahrt(); f.zimmer.push({ id: V.neueId('z'), name: String(f.zimmer.length + 1), betten: '4', notiz: '', art: ziFilter }); geaendert(); render(); },
+    ziMehr: () => dialog('Mehrere Zimmer anlegen', `<label>Anzahl <input name="n" value="6"></label><label>Betten je Zimmer <input name="b" value="4"></label><label>Nummern ab <input name="ab" value="1"></label>
+      <label>Zimmer für <select name="art"><option value="">–</option><option value="w" ${ziFilter === 'w' ? 'selected' : ''}>Mädchen</option><option value="m" ${ziFilter === 'm' ? 'selected' : ''}>Jungen</option></select></label>`,
       [['Abbrechen'], ['Anlegen', 'primary', (d) => {
         const n = Math.min(Number(d.n) || 0, 100), ab = Number(d.ab) || 1;
         if (n < 1) throw new Error('Bitte eine Anzahl eingeben.');
-        for (let i = 0; i < n; i++) fahrt().zimmer.push({ id: V.neueId('z'), name: String(ab + i), betten: d.b, notiz: '' });
+        for (let i = 0; i < n; i++) fahrt().zimmer.push({ id: V.neueId('z'), name: String(ab + i), betten: d.b, notiz: '', art: d.art || '' });
         geaendert(); render();
       }]]),
     ziLoeschen: (b, z) => bestaetige('Zimmer löschen', `Zimmer ${esc(z.name)} löschen? Die Bewohner/innen werden „ohne Zimmer“.`, 'Löschen', () => {
