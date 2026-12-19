@@ -258,3 +258,9 @@ test('Teilnehmerliste des Veranstalters: Kopf, Begleitpersonen, SuS', () => {
   assert.match(xml, /<c r="E10"><v>40238<\/v>/); // 01.03.2010 als Excel-Datum
   assert.throws(() => X.fuelleTeilnehmerliste(v, { schueler: [{}, {}, {}] }), /nur 2 Zeilen/);
 });
+
+test('Schulportal-Export mit Spalte „m/w/d/o“', () => {
+  const r = I.zeilenZuSchuelern(I.parseCsv('Nachname;Vorname;Geburtsdatum;m/w/d/o;Klasse\nA;B;01.02.2010;w;10a\nC;D;03.04.2010;m;10b\nE;F;05.06.2010;d;10c\nG;H;07.08.2010;o;10a\n'));
+  assert.deepEqual(r.schueler.map((s) => s.geschlecht), ['w', 'm', 'd', 'o']);
+  assert.equal(r.spalten.geschlecht, 'm/w/d/o');
+});

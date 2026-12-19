@@ -38,7 +38,7 @@
     vorname: { label: 'Vorname', alias: ['vorname', 'rufname', 'firstname', 'givenname'] },
     klasse: { label: 'Klasse', alias: ['klasse', 'klassen', 'lerngruppe', 'kurs', 'class'] },
     geburtsdatum: { label: 'Geburtsdatum', alias: ['geburtsdatum', 'geburtstag', 'gebdatum', 'geboren', 'gebam', 'birthdate', 'dateofbirth'] },
-    geschlecht: { label: 'Geschlecht', alias: ['geschlecht', 'gender', 'mw', 'mwd'] },
+    geschlecht: { label: 'Geschlecht', alias: ['geschlecht', 'gender', 'mw', 'mwd', 'mwdo', 'mwdx', 'sex'] },
     sportart: { label: 'Ski/Snowboard', alias: ['sportart', 'skisnowboard', 'ski', 'snowboard', 'skioderboard', 'geraet'] },
     koennen: { label: 'Fahrkönnen', alias: ['koennen', 'fahrkoennen', 'koennensstufe', 'niveau', 'level', 'erfahrung', 'skikoennen'] },
     groesse: { label: 'Körpergröße (cm)', alias: ['groesse', 'koerpergroesse', 'groessecm', 'koerpergroessecm', 'height'] },
@@ -115,6 +115,7 @@
     if (/^(m|maennlich|male|junge|j)$/.test(n)) return 'm';
     if (/^(w|weiblich|female|f|maedchen)$/.test(n)) return 'w';
     if (/^(d|divers|x)$/.test(n)) return 'd';
+    if (/^(o|ohne|ohneangabe|keineangabe)$/.test(n)) return 'o';
     return '';
   }
   function sportart(v) {

@@ -381,7 +381,7 @@
         <td>${inp(s, 'vorname', 's-vn-' + s.id)}</td>
         <td class="k">${inp(s, 'klasse', 's-kl-' + s.id)}</td>
         <td><input type="date" data-f="geburtsdatum" data-fk="s-gb-${esc(s.id)}" value="${esc(s.geburtsdatum)}"></td>
-        <td>${sel(s, 'geschlecht', [['', '–'], ['w', 'w'], ['m', 'm'], ['d', 'd']], 's-g-' + s.id)}</td>
+        <td>${sel(s, 'geschlecht', [['', '–'], ['w', 'w'], ['m', 'm'], ['d', 'd'], ['o', 'o']], 's-g-' + s.id)}</td>
         <td>${sel(s, 'teilnahme', [['offen', 'offen'], ['ja', 'fährt mit'], ['nein', 'fährt nicht']], 's-t-' + s.id)}</td>
         ${ski ? `<td>${sel(s, 'sportart', [['', '–'], ['Ski', 'Ski'], ['Snowboard', 'Snowboard']], 's-sp-' + s.id)}</td>
         <td>${sel(s, 'koennen', KOENNEN.map((k) => [k, k || '–']), 's-ko-' + s.id)}</td>
@@ -715,7 +715,7 @@
           skipassOrt: f.skipassOrt || '', skipassTag: f.skipassTag || '', vorgang: f.vorgangsnummer || ''
         },
         begleitung: begleitPersonen(f),
-        schueler: tn.map((s) => ({ nachname: s.nachname || '', vorname: s.vorname || '', geschlecht: s.geschlecht === 'd' ? '' : (s.geschlecht || ''), geburtsdatum: s.geburtsdatum || '' }))
+        schueler: tn.map((s) => ({ nachname: s.nachname || '', vorname: s.vorname || '', geschlecht: ['m', 'w'].includes(s.geschlecht) ? s.geschlecht : '', geburtsdatum: s.geburtsdatum || '' }))
       };
     }
     const datei = await api('excel-export', art, v.daten, daten, dateiname(titel));
@@ -758,7 +758,7 @@
 
   // ---------- A1-Bescheinigung ----------
   const LK_FELDER = [
-    ['name', 'Name'], ['vorname', 'Vorname'], ['geschlecht', 'Geschlecht (m/w)'], ['titel', 'Titel'], ['personalnummer', 'Personalnummer'],
+    ['name', 'Name'], ['vorname', 'Vorname'], ['titel', 'Titel'], ['personalnummer', 'Personalnummer'],
     ['geburtsname', 'Geburtsname'], ['geburtsdatum', 'Geburtsdatum', 'date'], ['geburtsort', 'Geburtsort'], ['geburtsland', 'Geburtsland'],
     ['staatsangehoerigkeit', 'Staatsangehörigkeit'], ['strasse', 'Straße'], ['hausnummer', 'Hausnummer'], ['plz', 'PLZ'], ['ort', 'Ort'],
     ['svnr', 'Sozialversicherungsnr.'], ['versorgungswerkName', 'Versorgungswerk (falls Mitglied)'], ['kvName', 'Gesetzliche Krankenkasse']

@@ -5,7 +5,7 @@
   const heute = () => { const d = new Date(); return `${String(d.getDate()).padStart(2, '0')}.${String(d.getMonth() + 1).padStart(2, '0')}.${d.getFullYear()}`; };
   const zeitraum = (f) => (f.von || f.bis ? `${dat(f.von)} – ${dat(f.bis)}` : '');
   const sortiert = (liste) => [...liste].sort((a, b) => (a.nachname || '').localeCompare(b.nachname || '', 'de') || (a.vorname || '').localeCompare(b.vorname || '', 'de'));
-  const GESCHLECHT = { m: 'm', w: 'w', d: 'd' };
+  const GESCHLECHT = { m: 'm', w: 'w', d: 'd', o: 'o' };
 
   const CSS = `
     @page { size: A4; margin: 14mm 12mm 16mm; }
