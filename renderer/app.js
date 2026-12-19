@@ -404,6 +404,8 @@
         <td class="z muted">${alterAm(s.geburtsdatum)}</td>
         <td>${sel(s, 'geschlecht', [['', '–'], ['w', 'w'], ['m', 'm'], ['d', 'd'], ['o', 'o']], 's-g-' + s.id)}</td>
         <td>${sel(s, 'teilnahme', [['offen', 'offen'], ['ja', 'fährt mit'], ['nein', 'fährt nicht']], 's-t-' + s.id)}</td>
+        <td>${inp(s, 'elternEmail', 's-em-' + s.id, 'type="email" placeholder="E-Mail Eltern" style="min-width:170px"')}</td>
+        <td>${inp(s, 'elternTelefon', 's-et-' + s.id, 'type="tel" placeholder="Telefon Eltern" style="min-width:120px"')}</td>
         ${ski ? `<td>${sel(s, 'sportart', [['', '–'], ['Ski', 'Ski'], ['Snowboard', 'Snowboard']], 's-sp-' + s.id)}</td>
         <td>${sel(s, 'koennen', KOENNEN.map((k) => [k, k || '–']), 's-ko-' + s.id)}</td>
         <td class="z">${inp(s, 'groesse', 's-gr-' + s.id, 'inputmode="numeric"')}</td>
@@ -425,7 +427,7 @@
         <div class="spacer"></div>
         <button data-a="alleJa" title="Alle mit Status „offen“ auf „fährt mit“ setzen">Offene → fährt mit</button>
       </div>
-      ${f.schueler.length ? `<div class="tabwrap"><table class="edit sus"><thead><tr><th>Nachname</th><th>Vorname</th><th>Klasse</th><th>Geburtsdatum</th><th title="aktuelles Alter">Alter</th><th>G.</th><th>Teilnahme</th>
+      ${f.schueler.length ? `<div class="tabwrap"><table class="edit sus"><thead><tr><th>Nachname</th><th>Vorname</th><th>Klasse</th><th>Geburtsdatum</th><th title="aktuelles Alter">Alter</th><th>G.</th><th>Teilnahme</th><th>E-Mail Eltern</th><th>Telefon Eltern</th>
         ${ski ? '<th>Sportart</th><th>Können</th><th>Größe cm</th><th>Gew. kg</th><th>Schuh</th><th>Kopf cm</th><th title="Ski bzw. Snowboard leihen">Ski/Board</th><th title="Schuhe leihen">Schuhe</th><th title="Stöcke leihen">Stöcke</th><th title="Helm leihen">Helm</th>' : ''}
         <th title="vegetarisch">veget.</th><th>vegan</th><th>Essen (Hinweise)</th><th></th></tr></thead><tbody>${zeilen}</tbody></table></div>`
         : '<p class="muted">Noch keine Schülerinnen und Schüler. Lege sie einzeln an oder lies eine Excel-/CSV-Liste ein (Spalten z. B. „Nachname“, „Vorname“, „Klasse“, „Geburtsdatum“ oder „Name“ im Format „Nachname, Vorname“).</p>'}

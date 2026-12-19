@@ -56,3 +56,4 @@ MIT, © 2026 Felix Bartels (siehe LICENSE).
 
 ### Neu in 0.3.5
 - Abrechnung: Haken „Amt“ je Schüler/in. Ist er gesetzt, steht statt IBAN/Kontoinhaber ein Feld für das zuständige Amt (auch im Abrechnungs-PDF).
+- Teilnehmende: Spalten „E-Mail Eltern“ und „Telefon Eltern“ (auch beim Excel/CSV-Import erkannt).
