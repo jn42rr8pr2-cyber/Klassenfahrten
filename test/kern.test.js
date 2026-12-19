@@ -19,7 +19,7 @@ test('Vorlage Schneefahrt enthält die vorgegebene Checkliste', () => {
     'Neuzugänge informieren', 'Verbindliche Anmeldung an Klühspies', 'Datenabfrage SuS für Skimaterial', 'Planung AG-Treffen', 'Dokumente an SuS geben',
     'Packliste', 'Telefonnummern', 'Reiseversicherungsunterlagen', 'Absprache Schulleitung Abfahrtzeitpunkt', 'Listen für Fahrt fertig machen und stempeln lassen',
     'Schlüssel beantragen', 'A1-Bescheinigung', 'Dienstreiseantrag']) assert.ok(t.includes(s), s);
-  assert.equal(f.checkliste.filter((c) => c.ebene === 1).length, 3);
+  assert.equal(f.checkliste.filter((c) => c.ebene === 1).length, 6);
 });
 
 test('Beträge lesen und formatieren', () => {

@@ -10,19 +10,29 @@
     ['Infoabend planen'],
     ['Infoabend durchführen'],
     ['Verbindliche Anmeldung an SuS geben'],
+    ['Einverständniserklärungen der Eltern einsammeln', 1],
     ['Neuzugänge informieren'],
     ['Verbindliche Anmeldung an Klühspies'],
     ['Dienstreiseantrag'],
     ['A1-Bescheinigung'],
     ['Datenabfrage SuS für Skimaterial'],
+    ['Skiverleih-Liste an den Verleih senden (spätestens 2 Wochen vor der Fahrt)'],
     ['Planung AG-Treffen'],
+    ['Regeln besprechen: Busfahrt, Hausordnung, Handy, Alkohol- und Rauchverbot', 1],
     ['Dokumente an SuS geben'],
     ['Packliste', 1],
     ['Telefonnummern', 1],
     ['Reiseversicherungsunterlagen', 1],
+    ['Telefonliste der Eltern / Chatgruppe einrichten'],
+    ['Unterkunft über Essgewohnheiten und Besonderheiten informieren'],
     ['Absprache Schulleitung Abfahrtzeitpunkt'],
+    ['Telefonat Klühspies zu Abfahrtszeiten (ca. 5 Werktage vorher, Angaben zum Ski-/Boardmaterial bereithalten)'],
     ['Schlüssel beantragen'],
-    ['Listen für Fahrt fertig machen und stempeln lassen']
+    ['Listen für Fahrt fertig machen und stempeln lassen'],
+    ['Mitnehmen: Voucher (ausgedruckt), Teilnehmerliste und Genehmigung je 2-fach, Police HanseMerkur, Skiverleihliste, Einverständniserklärungen, Bargeld/EC-Karte, Erste-Hilfe-Set', 1],
+    ['Abfahrtstag: Mail mit Bustelefonnummer bestätigen (Link anklicken)'],
+    ['Nach der Fahrt: Voucher bis Montagvormittag an skiwochen@kluehspies.com, Bewertungsbogen, Voranmeldung nächster Winter'],
+    ['Abrechnung und Rückzahlung an SuS']
   ];
 
   // Allgemeine Checkliste für die übrigen Fahrten (Vorschlag, per Hand anpassbar).

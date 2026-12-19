@@ -49,6 +49,7 @@ MIT, © 2026 Felix Bartels (siehe LICENSE).
 - Abrechnung: „einzelne SuS“ mit Haken „je SuS“: jede gewählte Person zahlt den eingegebenen Betrag (ohne Haken wird geteilt).
 - Abrechnung: „eigener Betrag je SuS“ (z. B. Skimaterial) bekommt eine eigene Spalte unter „Je Schüler/in“; Beträge per „Beträge setzen …“ (alle, Ski, Snowboard, Leihende) und einzeln änderbar. Liegt die Gesamtrechnung vor, meldet das Programm Abweichungen zur Summe der Einzelbeträge.
 - Speichern: keine `.bak`/`.tmp` mehr neben der Datei (iCloud legte davon Konfliktkopien an), Speichern 3 s nach der letzten Änderung bzw. beim Verlassen des Fensters.
+- Checkliste Schneefahrt (Vorlage für neue Planungen) um die Punkte aus der Klühspies-Checkliste ergänzt.
 - Tabellen: Kopfzeile bleibt beim Scrollen sichtbar, Linien zwischen den Spalten.
 - Teilnehmende: Spalte mit aktuellem Alter, 🎂 bei Geburtstag während der Fahrt (auch im Überblick).
 - Import: Spalte „m/w/d/o“ wird als Geschlecht erkannt.
