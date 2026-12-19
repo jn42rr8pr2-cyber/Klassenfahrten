@@ -53,3 +53,6 @@ MIT, © 2026 Felix Bartels (siehe LICENSE).
 - Tabellen: Kopfzeile bleibt beim Scrollen sichtbar, Linien zwischen den Spalten.
 - Teilnehmende: Spalte mit aktuellem Alter, 🎂 bei Geburtstag während der Fahrt (auch im Überblick).
 - Import: Spalte „m/w/d/o“ wird als Geschlecht erkannt.
+
+### Neu in 0.3.5
+- Abrechnung: Haken „Amt“ je Schüler/in. Ist er gesetzt, steht statt IBAN/Kontoinhaber ein Feld für das zuständige Amt (auch im Abrechnungs-PDF).

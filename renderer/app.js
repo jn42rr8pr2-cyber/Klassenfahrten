@@ -611,8 +611,9 @@
       <td class="z"><b>${A.euro(z.kostenCent)}</b></td>
       <td class="z ${z.rueckzahlungCent < 0 ? 'neg' : 'pos'}">${z.rueckzahlungCent >= 0 ? A.euro(z.rueckzahlungCent) : ''}</td>
       <td class="z neg">${z.rueckzahlungCent < 0 ? A.euro(-z.rueckzahlungCent) : ''}</td>
-      <td data-obj="sus" data-id="${esc(z.schueler.id)}"><input class="iban ${z.schueler.iban && !A.ibanOk(z.schueler.iban) ? 'fehler' : ''}" data-f="iban" data-fk="s-iban-${esc(z.schueler.id)}" value="${esc(z.schueler.iban || '')}" placeholder="DE.." title="${z.schueler.iban && !A.ibanOk(z.schueler.iban) ? 'IBAN ungültig (Prüfziffer)' : 'IBAN für die Rückzahlung'}" spellcheck="false"></td>
-      <td data-obj="sus" data-id="${esc(z.schueler.id)}"><input data-f="kontoinhaber" data-fk="s-ki-${esc(z.schueler.id)}" value="${esc(z.schueler.kontoinhaber || '')}" placeholder="falls abweichend"></td></tr>`).join('');
+      <td class="cb" data-obj="sus" data-id="${esc(z.schueler.id)}"><input type="checkbox" data-f="amt" data-fk="s-amt-${esc(z.schueler.id)}" ${z.schueler.amt ? 'checked' : ''} title="Kosten trägt ein Amt (z. B. Bildung und Teilhabe): Rückzahlung an das Amt statt aufs Konto"></td>
+      ${z.schueler.amt ? `<td colspan="2" data-obj="sus" data-id="${esc(z.schueler.id)}"><input data-f="amtName" data-fk="s-amtn-${esc(z.schueler.id)}" value="${esc(z.schueler.amtName || '')}" placeholder="zuständiges Amt, z. B. Jobcenter …" style="width:100%"></td>` : `<td data-obj="sus" data-id="${esc(z.schueler.id)}"><input class="iban ${z.schueler.iban && !A.ibanOk(z.schueler.iban) ? 'fehler' : ''}" data-f="iban" data-fk="s-iban-${esc(z.schueler.id)}" value="${esc(z.schueler.iban || '')}" placeholder="DE.." title="${z.schueler.iban && !A.ibanOk(z.schueler.iban) ? 'IBAN ungültig (Prüfziffer)' : 'IBAN für die Rückzahlung'}" spellcheck="false"></td>
+      <td data-obj="sus" data-id="${esc(z.schueler.id)}"><input data-f="kontoinhaber" data-fk="s-ki-${esc(z.schueler.id)}" value="${esc(z.schueler.kontoinhaber || '')}" placeholder="falls abweichend"></td>`}</tr>`).join('');
     return `
     <div class="card"><h2>Übersicht</h2>
       <div class="kennz">
@@ -647,7 +648,7 @@
       <h2>Kosten und Rückzahlung je Schüler/in${geplant.length ? ' <span class="muted small">(voraussichtlich, inkl. geplanter Ausgaben)</span>' : ''}</h2>
       ${erg.hinweise.map((h) => `<div class="hinweisbox klein">${esc(h)}</div>`).join('')}
       <p class="muted small">Ausgezahlt wird der größtmögliche Betrag: Jede Rückzahlung ist auf ganze Cent abgerundet, in der Kasse bleiben höchstens ${Math.max(erg.personen - 1, 0)} Cent (${erg.personen} Personen).</p>
-      ${erg.liste.length ? `<table class="erg"><thead><tr><th>Name</th><th class="z">eingezahlt</th><th class="z">Anteil gemeinsam</th><th class="z">Einzelkosten</th>${indivPosten.map((r) => `<th class="z" title="eigener Betrag je SuS">${esc(r.titel || 'Posten')}${r.geplant ? ' (geplant)' : ''}</th>`).join('')}<th class="z">Gesamtkosten</th><th class="z">Rückzahlung</th><th class="z">Nachzahlung</th><th>IBAN</th><th>Kontoinhaber/in</th></tr></thead><tbody>${ergZeilen}</tbody></table>` : '<p class="muted">Noch keine Teilnehmenden („fährt mit“) oder Einzahlungen.</p>'}
+      ${erg.liste.length ? `<table class="erg"><thead><tr><th>Name</th><th class="z">eingezahlt</th><th class="z">Anteil gemeinsam</th><th class="z">Einzelkosten</th>${indivPosten.map((r) => `<th class="z" title="eigener Betrag je SuS">${esc(r.titel || 'Posten')}${r.geplant ? ' (geplant)' : ''}</th>`).join('')}<th class="z">Gesamtkosten</th><th class="z">Rückzahlung</th><th class="z">Nachzahlung</th><th class="cb" title="Kosten trägt ein Amt">Amt</th><th>IBAN bzw. Amt</th><th>Kontoinhaber/in</th></tr></thead><tbody>${ergZeilen}</tbody></table>` : '<p class="muted">Noch keine Teilnehmenden („fährt mit“) oder Einzahlungen.</p>'}
     </div>`;
   }
 
@@ -917,7 +918,7 @@
       </ul>
       <h2>Daten löschen</h2>
       <div class="io"><div><b>Skidaten löschen</b><div class="muted small">Größe, Gewicht, Schuhgröße, Kopfumfang, Können, Sportart und Leihmaterial aller SuS (z. B. nach der Rückgabe).</div></div><button class="danger" data-a="loeschSki">Löschen …</button></div>
-      <div class="io"><div><b>Bankdaten löschen</b><div class="muted small">IBAN und Kontoinhaber aller SuS dieser Fahrt löschen (nach erfolgter Rückzahlung).</div></div><button class="danger" data-a="loeschIban">Löschen …</button></div>
+      <div class="io"><div><b>Bankdaten löschen</b><div class="muted small">IBAN, Kontoinhaber und Amt aller SuS dieser Fahrt löschen (nach erfolgter Rückzahlung).</div></div><button class="danger" data-a="loeschIban">Löschen …</button></div>
       <div class="io"><div><b>Belege entfernen</b><div class="muted small">${belege} hochgeladene Belegdateien aus der Planung entfernen (Rechnungen bleiben).</div></div><button class="danger" data-a="loeschBelege" ${belege ? '' : 'disabled'}>Entfernen …</button></div>
       <div class="io"><div><b>Fahrt „${esc(f.name)}“ zurücksetzen</b><div class="muted small">Alle Schüler-, Abrechnungs- und Checklistendaten dieser Fahrt löschen und mit der leeren Vorlage neu beginnen.</div></div><button class="danger" data-a="loeschFahrt">Zurücksetzen …</button></div>
     </div>`;
@@ -982,8 +983,8 @@
     belegSpeichern: async (b, x) => { const f = await api('beleg-speichern', x.beleg); if (f) api('show-file', f).catch(() => {}); },
     belegWeg: (b, x) => bestaetige('Beleg entfernen', `Beleg „${esc(x.beleg.name)}“ entfernen?`, 'Entfernen', () => { x.beleg = null; geaendert(); render(); }),
     pdfTn: () => pdf('pdfTn'), pdfVers: () => pdf('pdfVers'), pdfSki: () => pdf('pdfSki'), pdfAbr: () => pdf('pdfAbr'), pdfZi: () => pdf('pdfZi'), pdfEssen: () => pdf('pdfEssen'), pdfSport: () => pdf('pdfSport'),
-    loeschIban: () => bestaetige('Bankdaten löschen', 'IBAN und Kontoinhaber aller SuS dieser Fahrt löschen?', 'Löschen', () => {
-      for (const s of fahrt().schueler) { delete s.iban; delete s.kontoinhaber; }
+    loeschIban: () => bestaetige('Bankdaten löschen', 'IBAN, Kontoinhaber und Amt aller SuS dieser Fahrt löschen?', 'Löschen', () => {
+      for (const s of fahrt().schueler) { delete s.iban; delete s.kontoinhaber; delete s.amt; delete s.amtName; }
       geaendert(); render(); toast('Bankdaten gelöscht.');
     }),
     loeschSki: () => bestaetige('Skidaten löschen', 'Alle Skidaten dieser Fahrt löschen?', 'Löschen', () => {

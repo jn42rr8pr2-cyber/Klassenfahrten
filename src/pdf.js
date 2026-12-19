@@ -100,13 +100,13 @@
       const z = s._z;
       return `<tr><td class="nr">${i + 1}</td><td>${esc(s.nachname)}, ${esc(s.vorname)}</td><td class="n">${A.euro(z.einzahlungCent)}</td><td class="n">${A.euro(z.kostenCent)}</td>
         <td class="n">${z.rueckzahlungCent >= 0 ? A.euro(z.rueckzahlungCent) : ''}</td><td class="n">${z.rueckzahlungCent < 0 ? A.euro(-z.rueckzahlungCent) : ''}</td>
-        <td class="iban">${z.rueckzahlungCent > 0 ? esc(s.iban || '') + (s.kontoinhaber ? `<br>${esc(s.kontoinhaber)}` : '') : ''}</td></tr>`;
+        <td class="iban">${s.amt ? `Amt: ${esc(s.amtName || '–')}` : z.rueckzahlungCent > 0 ? esc(s.iban || '') + (s.kontoinhaber ? `<br>${esc(s.kontoinhaber)}` : '') : ''}</td></tr>`;
     }).join('');
     const inhalt = `<h2 style="font-size:12pt">Rechnungen und Gutschriften</h2>
       <table><thead><tr><th>Datum</th><th>Posten</th><th>für</th><th class="n">Betrag</th></tr></thead><tbody>${r}
       <tr class="summe"><td colspan="3">Summe${erg.summeGeplant ? ' (inkl. geplanter Ausgaben)' : ''}</td><td class="n">${A.euro(erg.summeRechnungen + erg.summeGeplant)}</td></tr></tbody></table>
       <h2 style="font-size:12pt;margin-top:6mm">Je Schülerin/Schüler</h2>
-      <table><thead><tr><th class="nr">Nr.</th><th>Name</th><th class="n">Eingezahlt</th><th class="n">Kosten</th><th class="n">Rückzahlung</th><th class="n">Nachzahlung</th><th>IBAN (Rückzahlung)</th></tr></thead><tbody>${p}
+      <table><thead><tr><th class="nr">Nr.</th><th>Name</th><th class="n">Eingezahlt</th><th class="n">Kosten</th><th class="n">Rückzahlung</th><th class="n">Nachzahlung</th><th>IBAN (Rückzahlung) bzw. Amt</th></tr></thead><tbody>${p}
       <tr class="summe"><td></td><td>Summe</td><td class="n">${A.euro(erg.summeEinzahlungen)}</td><td class="n"></td><td class="n">${A.euro(erg.summeRueckzahlung)}</td><td class="n">${A.euro(erg.summeNachzahlung)}</td><td></td></tr></tbody></table>
       ${erg.summeGeplant ? `<p class="hinweis"><b>Vorläufig:</b> enthält geplante Ausgaben von ${A.euro(erg.summeGeplant)}, für die noch keine Rechnung vorliegt. Rück- und Nachzahlungen sind voraussichtliche Werte.</p>` : ''}
       <p>Einzahlungen ${A.euro(erg.summeEinzahlungen)} − Rechnungen ${A.euro(erg.summeRechnungen)}${erg.summeGeplant ? ` − geplant ${A.euro(erg.summeGeplant)}` : ''} = Kassenstand ${A.euro(erg.kasseErwartet)}.
