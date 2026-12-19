@@ -198,9 +198,13 @@
   function elternbriefe(plan, fahrt, briefe, opt, A) {
     const d = plan.dienststelle || {};
     const zeile = (t, c, fett) => `<tr${fett ? ' class="summe"' : ''}><td>${esc(t).replace(/\n/g, '<br>')}</td><td class="n">${A.euro(c)}</td></tr>`;
+    // Doppelte Vornamen: Anfangsbuchstabe des Nachnamens anhängen („Anna B.“)
+    const anzahl = {};
+    for (const b of briefe) { const v = (b.schueler.vorname || '').trim().toLowerCase(); anzahl[v] = (anzahl[v] || 0) + 1; }
+    const rufname = (s) => { const v = (s.vorname || '').trim(); return v && anzahl[v.toLowerCase()] > 1 && s.nachname ? `${v} ${s.nachname.trim()[0]}.` : v; };
     const seiten = briefe.map((b) => {
-      const s = b.schueler;
-      const kind = `${s.vorname} ${s.nachname}`.trim();
+      const s = { ...b.schueler, vorname: rufname(b.schueler) };
+      const kind = `${b.schueler.vorname || ""} ${b.schueler.nachname || ""}`.trim();
       const r = b.rueckzahlungCent;
       let text;
       const vn = esc(s.vorname || kind);
