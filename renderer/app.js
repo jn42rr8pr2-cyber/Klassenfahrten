@@ -225,14 +225,20 @@
     if (tab === 'a1' && !ausland) tab = 'ueberblick';
     document.querySelectorAll('#tabs button').forEach((b) => b.classList.toggle('active', b.dataset.tab === tab));
     const m = $('#main');
-    [...m.children].forEach((c) => { if (!c.classList.contains('signatur')) c.remove(); });
-    const box = document.createElement('div');
-    box.innerHTML = ({ ueberblick, checkliste, teilnehmende, zimmer: zimmerTab, abrechnung, export: exporte, a1: a1Tab, datenschutz })[tab]();
-    m.insertBefore(box, m.firstChild);
+    // Entfernen eines fokussierten Feldes löst blur/change aus (und damit ein weiteres render) – nicht verschachteln
+    if (imRender) return;
+    imRender = true;
+    try {
+      [...m.children].forEach((c) => { if (!c.classList.contains('signatur') && c.parentNode === m) c.remove(); });
+      const box = document.createElement('div');
+      box.innerHTML = ({ ueberblick, checkliste, teilnehmende, zimmer: zimmerTab, abrechnung, export: exporte, a1: a1Tab, datenschutz })[tab]();
+      m.insertBefore(box, m.firstChild);
+    } finally { imRender = false; }
     if (fokus) { const el = m.querySelector(`[data-fk="${CSS.escape(fokus)}"]`); if (el) el.focus(); }
     m.scrollTop = scroll;
   }
 
+  let imRender = false;
   // Eingaben: data-f="pfad.zum.feld" an Objekt (über data-obj gewählt)
   function objektVon(el) {
     const f = fahrt();
@@ -257,6 +263,7 @@
     let wert = el.type === 'checkbox' ? el.checked : el.value;
     try {
       if (el.dataset.typ === 'cent') wert = A.zuCent(wert);
+      if (feld === 'iban') wert = A.ibanFormat(wert);
       if (feld.includes('.')) { const [a, b] = feld.split('.'); obj[a] = obj[a] || {}; obj[a][b] = wert; }
       else obj[feld] = wert;
       if (feld === 'erledigt') obj.erledigtAm = wert ? heuteIso() : '';
@@ -303,6 +310,8 @@
         ${feld('Reiseversicherung', 'versicherung')}
         ${feld('Vertrags-/Buchungsnr.', 'versicherungsnummer')}
         ${feld('Skiverleih', 'skiverleih')}
+        ${feld('Vorgangs-/Vouchernr. Veranstalter', 'vorgangsnummer')}
+        ${(V.FAHRTARTEN[f.art] || {}).ski ? `${feld('Abholort Skipässe', 'skipassOrt')}${feld('Abholtag Skipässe', 'skipassTag', 'type="date"')}` : ''}
         <label class="top">Begleitpersonen <textarea data-f="begleitung" data-fk="ue-beg" rows="3" placeholder="eine Person je Zeile">${esc(f.begleitung)}</textarea></label>
       </div>
       <div class="grow">
@@ -310,6 +319,8 @@
           <h2>Schule</h2>
           <label>Schule ${inp(plan, 'schule', 'ue-schule')}</label>
           <label>Fahrtleitung ${inp(plan, 'lehrkraft', 'ue-lk')}</label>
+          <label>Handy Fahrtleitung ${inp(plan, 'lehrkraftTelefon', 'ue-lktel')}</label>
+          <label>E-Mail Fahrtleitung ${inp(plan, 'lehrkraftEmail', 'ue-lkmail')}</label>
         </div>
         <div class="card">
           <h2>Stand</h2>
@@ -379,6 +390,9 @@
         <td class="z">${inp(s, 'schuhgroesse', 's-sg-' + s.id, 'inputmode="decimal"')}</td>
         <td class="z">${inp(s, 'kopfumfang', 's-ku-' + s.id, 'inputmode="numeric"')}</td>
         <td class="cb">${cb(s, 'brett')}</td><td class="cb">${cb(s, 'schuhe')}</td><td class="cb">${cb(s, 'stoecke')}</td><td class="cb">${cb(s, 'helm')}</td>` : ''}
+        <td class="cb"><input type="checkbox" data-f="vegetarisch" data-fk="s-veg-${esc(s.id)}" ${s.vegetarisch ? 'checked' : ''}></td>
+        <td class="cb"><input type="checkbox" data-f="vegan" data-fk="s-vgn-${esc(s.id)}" ${s.vegan ? 'checked' : ''}></td>
+        <td>${inp(s, 'essen', 's-es-' + s.id, 'placeholder="z. B. kein Schweinefleisch"')}</td>
         <td><button class="mini" data-a="susLoeschen" title="löschen">✕</button></td>
       </tr>`).join('');
     return `<div class="card">
@@ -392,9 +406,9 @@
       </div>
       ${f.schueler.length ? `<div class="tabwrap"><table class="edit sus"><thead><tr><th>Nachname</th><th>Vorname</th><th>Klasse</th><th>Geburtsdatum</th><th>G.</th><th>Teilnahme</th>
         ${ski ? '<th>Sportart</th><th>Können</th><th>Größe cm</th><th>Gew. kg</th><th>Schuh</th><th>Kopf cm</th><th title="Ski bzw. Snowboard leihen">Ski/Board</th><th title="Schuhe leihen">Schuhe</th><th title="Stöcke leihen">Stöcke</th><th title="Helm leihen">Helm</th>' : ''}
-        <th></th></tr></thead><tbody>${zeilen}</tbody></table></div>`
+        <th title="vegetarisch">veget.</th><th>vegan</th><th>Essen (Hinweise)</th><th></th></tr></thead><tbody>${zeilen}</tbody></table></div>`
         : '<p class="muted">Noch keine Schülerinnen und Schüler. Lege sie einzeln an oder lies eine Excel-/CSV-Liste ein (Spalten z. B. „Nachname“, „Vorname“, „Klasse“, „Geburtsdatum“ oder „Name“ im Format „Nachname, Vorname“).</p>'}
-      <p class="muted small" style="margin-top:10px">Nur die Daten erfassen, die für die Fahrt nötig sind. Gesundheitsdaten (Allergien, Medikamente) gehören nicht in dieses Programm.</p>
+      <p class="muted small" style="margin-top:10px">Nur die Daten erfassen, die für die Fahrt nötig sind. Gesundheitsdaten (Allergien, Medikamente) gehören nicht in dieses Programm, auch nicht in „Essen (Hinweise)“: dort nur Essgewohnheiten (z. B. kein Schweinefleisch).</p>
     </div>`;
   }
   $('#main').addEventListener('change', (e) => {
@@ -525,7 +539,9 @@
       <td class="z muted">${A.euro(z.einzelnCent)}</td>
       <td class="z"><b>${A.euro(z.kostenCent)}</b></td>
       <td class="z ${z.rueckzahlungCent < 0 ? 'neg' : 'pos'}">${z.rueckzahlungCent >= 0 ? A.euro(z.rueckzahlungCent) : ''}</td>
-      <td class="z neg">${z.rueckzahlungCent < 0 ? A.euro(-z.rueckzahlungCent) : ''}</td></tr>`).join('');
+      <td class="z neg">${z.rueckzahlungCent < 0 ? A.euro(-z.rueckzahlungCent) : ''}</td>
+      <td data-obj="sus" data-id="${esc(z.schueler.id)}"><input class="iban ${z.schueler.iban && !A.ibanOk(z.schueler.iban) ? 'fehler' : ''}" data-f="iban" data-fk="s-iban-${esc(z.schueler.id)}" value="${esc(z.schueler.iban || '')}" placeholder="DE.." title="${z.schueler.iban && !A.ibanOk(z.schueler.iban) ? 'IBAN ungültig (Prüfziffer)' : 'IBAN für die Rückzahlung'}" spellcheck="false"></td>
+      <td data-obj="sus" data-id="${esc(z.schueler.id)}"><input data-f="kontoinhaber" data-fk="s-ki-${esc(z.schueler.id)}" value="${esc(z.schueler.kontoinhaber || '')}" placeholder="falls abweichend"></td></tr>`).join('');
     return `
     <div class="card"><h2>Übersicht</h2>
       <div class="kennz">
@@ -560,7 +576,7 @@
       <h2>Kosten und Rückzahlung je Schüler/in${geplant.length ? ' <span class="muted small">(voraussichtlich, inkl. geplanter Ausgaben)</span>' : ''}</h2>
       ${erg.hinweise.map((h) => `<div class="hinweisbox klein">${esc(h)}</div>`).join('')}
       <p class="muted small">Ausgezahlt wird der größtmögliche Betrag: Jede Rückzahlung ist auf ganze Cent abgerundet, in der Kasse bleiben höchstens ${Math.max(erg.personen - 1, 0)} Cent (${erg.personen} Personen).</p>
-      ${erg.liste.length ? `<table class="erg"><thead><tr><th>Name</th><th class="z">eingezahlt</th><th class="z">Anteil gemeinsam</th><th class="z">Einzelkosten</th><th class="z">Gesamtkosten</th><th class="z">Rückzahlung</th><th class="z">Nachzahlung</th></tr></thead><tbody>${ergZeilen}</tbody></table>` : '<p class="muted">Noch keine Teilnehmenden („fährt mit“) oder Einzahlungen.</p>'}
+      ${erg.liste.length ? `<table class="erg"><thead><tr><th>Name</th><th class="z">eingezahlt</th><th class="z">Anteil gemeinsam</th><th class="z">Einzelkosten</th><th class="z">Gesamtkosten</th><th class="z">Rückzahlung</th><th class="z">Nachzahlung</th><th>IBAN</th><th>Kontoinhaber/in</th></tr></thead><tbody>${ergZeilen}</tbody></table>` : '<p class="muted">Noch keine Teilnehmenden („fährt mit“) oder Einzahlungen.</p>'}
     </div>`;
   }
 
@@ -601,6 +617,13 @@
   }
 
   // ---------- PDF-Export ----------
+  function vorlageZeile(art, titel, text, warn) {
+    const v = (fahrt().vorlagen || {})[art];
+    const tn = A.teilnehmende(fahrt());
+    return `<div class="io"><div><b>${titel}</b><div class="muted small">${text} Formatierung und Kopf der Vorlage bleiben erhalten.</div>
+      <div class="small">${v ? `Vorlage: <b>${esc(v.name)}</b> <button class="mini" data-a="vorlage" data-art="${art}">andere wählen</button>` : '<span class="warn">Noch keine Vorlage hinterlegt.</span>'}</div>${warn ? `<div class="warn small">${esc(warn)}</div>` : ''}</div>
+      ${v ? `<button class="primary" data-a="excel" data-art="${art}" ${tn.length ? '' : 'disabled'}>Excel …</button>` : `<button class="primary" data-a="vorlage" data-art="${art}">Vorlage wählen …</button>`}</div>`;
+  }
   function exporte() {
     const f = fahrt();
     const tn = A.teilnehmende(f);
@@ -614,33 +637,36 @@
       ${zeile('pdfTn', 'Teilnehmerliste für die Schulleitung', 'Name, Vorname, Klasse, Geburtsdatum; Eckdaten der Fahrt; Felder für Stempel und Unterschrift.', ohneGeb ? `${ohneGeb} ohne Geburtsdatum.` : '')}
       ${zeile('pdfVers', 'Teilnehmerdaten für die Reiseversicherung', 'Name, Vorname, Geburtsdatum, Geschlecht; Begleitpersonen; Versicherung und Buchungsnummer.', ohneGeb ? `${ohneGeb} ohne Geburtsdatum.` : '')}
       ${ski ? zeile('pdfSki', 'Teilnehmerdaten für den Skiverleih', 'Sportart, Können, Größe, Gewicht, Schuhgröße, Kopfumfang, Leihmaterial (mit Summen).', ohneSki ? `${ohneSki} mit unvollständigen Skidaten.` : '') : ''}
-      ${ski ? `<div class="io"><div><b>Excel-Liste für den Skiverleih</b><div class="muted small">Füllt die Excel-Vorlage des Verleihs (Name, Vorname, Gewicht, Größe, Können L/A/S, Alter, Material AC/SB, Schuhgröße, Helm). Formatierung und Kopfdaten der Vorlage bleiben erhalten.</div>
-        <div class="small">${f.skiVorlage ? `Vorlage: <b>${esc(f.skiVorlage.name)}</b> · <button class="mini" data-a="skiVorlage">andere wählen</button>` : '<span class="warn">Noch keine Vorlage hinterlegt.</span>'}</div>${ohneSki ? `<div class="warn small">${ohneSki} mit unvollständigen Skidaten.</div>` : ''}</div>
-        ${f.skiVorlage ? `<button class="primary" data-a="skiExcel" ${tn.length ? '' : 'disabled'}>Excel …</button>` : '<button class="primary" data-a="skiVorlage">Vorlage wählen …</button>'}</div>` : ''}
+      ${ski ? vorlageZeile('ski', 'Excel-Liste für den Skiverleih', 'Füllt die Excel-Vorlage des Verleihs (Name, Vorname, Gewicht, Größe, Können L/A/S, Alter, Material AC/SB, Schuhgröße, Helm).', ohneSki ? `${ohneSki} mit unvollständigen Skidaten.` : '') : ''}
+      ${vorlageZeile('tn', 'Teilnehmerliste des Veranstalters (Excel)', 'Füllt z. B. die Klühspies-Vorlage: Kopfdaten (Schule, Fahrtleitung, Unterkunft, Skipässe, Vorgangsnummer), Begleitpersonen und SuS mit Geschlecht und Geburtsdatum.', [ohneGeb ? `${ohneGeb} SuS ohne Geburtsdatum.` : '', begleitPersonen(f).length ? '' : 'Keine Begleitpersonen (Reiter A1-Bescheinigung bzw. Feld „Begleitpersonen“).'].filter(Boolean).join(' '))}
+      <div class="io"><div><b>Genehmigungsschreiben der Schulleitung</b><div class="muted small">Schreiben „Genehmigung der ${esc(f.name)} zur Vorlage beim Skigebiet/Veranstalter“ mit Klassen, Zeitraum, Ziel, Unterkunft und Betreuern, Feld für Unterschrift und Stempel.</div></div><button class="primary" data-a="genehmigung">PDF …</button></div>
       ${ski ? `<div class="io"><div><b>Teilnehmerliste nach Sportart</b><div class="muted small">Name, Klasse, Können und Notizspalte, z. B. für die Einteilung in Ski- und Snowboardgruppen. Ski: ${tn.filter((s) => s.sportart === 'Ski').length}, Snowboard: ${tn.filter((s) => s.sportart === 'Snowboard').length}${tn.filter((s) => !s.sportart).length ? `, ohne Angabe: ${tn.filter((s) => !s.sportart).length}` : ''}.</div></div>
         <select id="sportWahl"><option value="">Ski und Snowboard (je eine Seite)</option><option value="Ski">nur Ski</option><option value="Snowboard">nur Snowboard</option><option value="ohne">ohne Angabe</option></select>
         <button class="primary" data-a="pdfSport" ${tn.length ? '' : 'disabled'}>PDF …</button></div>` : ''}
+      ${zeile('pdfEssen', 'Verpflegung für die Unterkunft', `Anzahl vegetarisch/vegan und Liste mit Essenshinweisen. Vegetarisch: ${tn.filter((s) => s.vegetarisch && !s.vegan).length}, vegan: ${tn.filter((s) => s.vegan).length}, mit Hinweis: ${tn.filter((s) => s.essen).length}.`)}
       ${zeile('pdfZi', 'Zimmeraufteilung', 'Zimmer mit Bewohnerinnen und Bewohnern (Bearbeitung im Reiter „Zimmer“).', (fahrt().zimmer || []).length ? (tn.filter((s) => !(fahrt().zimmer || []).some((z) => z.id === s.zimmerId)).length ? `${tn.filter((s) => !(fahrt().zimmer || []).some((z) => z.id === s.zimmerId)).length} noch ohne Zimmer.` : '') : 'Noch keine Zimmer angelegt.')}
       ${zeile('pdfAbr', 'Abrechnung', 'Rechnungen, Einzahlungen, Kosten und Rück-/Nachzahlung je Schüler/in.')}
     </div>`;
   }
   async function pdf(art) {
     const f = fahrt();
-    const html = { pdfZi: () => P.zimmer(plan, f), pdfSport: () => P.sportarten(plan, f, ($('#sportWahl') || {}).value || ''), pdfTn: () => P.teilnehmerliste(plan, f), pdfVers: () => P.versicherung(plan, f), pdfSki: () => P.skimaterial(plan, f), pdfAbr: () => P.abrechnung(plan, f, A.berechne(f), A) }[art]();
+    const html = { pdfZi: () => P.zimmer(plan, f), pdfEssen: () => P.verpflegung(plan, f), pdfSport: () => P.sportarten(plan, f, ($('#sportWahl') || {}).value || ''), pdfTn: () => P.teilnehmerliste(plan, f), pdfVers: () => P.versicherung(plan, f), pdfSki: () => P.skimaterial(plan, f), pdfAbr: () => P.abrechnung(plan, f, A.berechne(f), A) }[art]();
     const sw = ($('#sportWahl') || {}).value;
-    const titel = { pdfZi: 'Zimmeraufteilung', pdfSport: sw && sw !== 'ohne' ? `Teilnehmerliste ${sw}` : 'Teilnehmerliste Sportart', pdfTn: 'Teilnehmerliste', pdfVers: 'Reiseversicherung', pdfSki: 'Skimaterial', pdfAbr: 'Abrechnung' }[art];
+    const titel = { pdfEssen: 'Verpflegung', pdfZi: 'Zimmeraufteilung', pdfSport: sw && sw !== 'ohne' ? `Teilnehmerliste ${sw}` : 'Teilnehmerliste Sportart', pdfTn: 'Teilnehmerliste', pdfVers: 'Reiseversicherung', pdfSki: 'Skimaterial', pdfAbr: 'Abrechnung' }[art];
     const datei = await api('export-pdf', html, dateiname(titel));
     if (datei) { toast('PDF gespeichert.'); api('show-file', datei).catch(() => {}); }
   }
 
 
-  // Skiverleih-Excel: Vorlage liegt verschlüsselt in der Planung (geht mit auf andere Geräte)
-  async function skiVorlage() {
-    const v = await api('ski-vorlage-laden');
+  // Excel-Vorlagen (Skiverleih, Teilnehmerliste): liegen verschlüsselt in der Planung (gehen mit auf andere Geräte)
+  async function vorlageWaehlen(art) {
+    const v = await api('vorlage-laden', art);
     if (!v) return;
-    fahrt().skiVorlage = { name: v.name, daten: v.daten };
+    const f = fahrt();
+    f.vorlagen ||= {};
+    f.vorlagen[art] = { name: v.name, daten: v.daten };
     geaendert(); render();
-    toast(`Vorlage übernommen (${v.zeilen} vorbereitete Zeilen).`);
+    toast(`Vorlage übernommen (${v.info}).`);
   }
   const KOENNEN_KUERZEL = { 'Anfänger': 'L', 'Fortgeschritten': 'A', 'Könner': 'S' };
   const MATERIAL_KUERZEL = { Ski: 'AC', Snowboard: 'SB' };
@@ -652,23 +678,87 @@
     if (t.getMonth() < g.getMonth() || (t.getMonth() === g.getMonth() && t.getDate() < g.getDate())) a--;
     return a >= 0 && a < 120 ? String(a) : '';
   }
-  async function skiExcel() {
+  // Begleitpersonen: Lehrkräfte, die im Reiter A1 für diese Fahrt angehakt sind; sonst Freitextfeld „Begleitpersonen“
+  function begleitPersonen(f) {
+    const lk = plan.lehrkraefte.filter((p) => (f.a1 || { personIds: [] }).personIds.includes(p.id));
+    if (lk.length) return lk.map((p) => ({ nachname: p.name || '', vorname: p.vorname || '', geschlecht: p.geschlecht || '', geburtsdatum: p.geburtsdatum || '' }));
+    return String(f.begleitung || '').split(/[\n;]+/).map((t) => t.trim()).filter(Boolean).map((t) => {
+      const sex = /^frau\s/i.test(t) ? 'w' : /^herr\s/i.test(t) ? 'm' : '';
+      const ohne = t.replace(/^(frau|herr)\s+/i, '');
+      if (ohne.includes(',')) { const [n, v] = ohne.split(',').map((x) => x.trim()); return { nachname: n, vorname: v, geschlecht: sex, geburtsdatum: '' }; }
+      const w = ohne.split(/\s+/); return { nachname: w.slice(-1)[0], vorname: w.slice(0, -1).join(' '), geschlecht: sex, geburtsdatum: '' };
+    });
+  }
+  const deDatum = (iso) => (iso ? iso.split('-').reverse().join('.') : '');
+  async function excelExport(art) {
     const f = fahrt();
-    if (!f.skiVorlage) return skiVorlage();
-    const personen = A.teilnehmende(f).sort(sortName).map((s) => ({
-      nachname: s.nachname || '', vorname: s.vorname || '',
-      gewicht: String(s.gewicht || ''), groesse: String(s.groesse || ''),
-      koennen: KOENNEN_KUERZEL[s.koennen] || '', alter: alterAm(s.geburtsdatum, f.von),
-      material: MATERIAL_KUERZEL[s.sportart] || '', schuhgroesse: String(s.schuhgroesse || ''),
-      helm: (s.material || {}).helm ? 'Ja' : 'Nein'
-    }));
-    const datei = await api('ski-excel', f.skiVorlage.daten, personen, dateiname('Skimaterial'));
+    const v = (f.vorlagen || {})[art];
+    if (!v) return vorlageWaehlen(art);
+    const tn = A.teilnehmende(f).sort(sortName);
+    let daten, titel;
+    if (art === 'ski') {
+      titel = 'Skimaterial';
+      daten = { personen: tn.map((s) => ({
+        nachname: s.nachname || '', vorname: s.vorname || '',
+        gewicht: String(s.gewicht || ''), groesse: String(s.groesse || ''),
+        koennen: KOENNEN_KUERZEL[s.koennen] || '', alter: alterAm(s.geburtsdatum, f.von),
+        material: MATERIAL_KUERZEL[s.sportart] || '', schuhgroesse: String(s.schuhgroesse || ''),
+        helm: (s.material || {}).helm ? 'Ja' : 'Nein'
+      })) };
+    } else {
+      titel = 'Teilnehmerliste Veranstalter';
+      daten = {
+        kopf: {
+          schule: plan.dienststelle.bezeichnung || plan.schule || '', leitung: plan.lehrkraft || '',
+          telefon: plan.lehrkraftTelefon || '', email: plan.lehrkraftEmail || '',
+          unterkunft: f.unterkunft || '', aufenthalt: [deDatum(f.von), deDatum(f.bis)].filter(Boolean).join(' – '),
+          skipassOrt: f.skipassOrt || '', skipassTag: f.skipassTag || '', vorgang: f.vorgangsnummer || ''
+        },
+        begleitung: begleitPersonen(f),
+        schueler: tn.map((s) => ({ nachname: s.nachname || '', vorname: s.vorname || '', geschlecht: s.geschlecht === 'd' ? '' : (s.geschlecht || ''), geburtsdatum: s.geburtsdatum || '' }))
+      };
+    }
+    const datei = await api('excel-export', art, v.daten, daten, dateiname(titel));
     if (datei) { toast('Excel gespeichert.'); api('show-file', datei).catch(() => {}); }
+  }
+
+  // Genehmigungsschreiben der Schulleitung (Vorlage beim Skigebiet/Veranstalter)
+  function klassenText(tn) {
+    const k = [...new Set(tn.map((s) => String(s.klasse || '').trim()).filter(Boolean))].sort((a, b) => a.localeCompare(b, 'de', { numeric: true }));
+    if (!k.length) return '';
+    return k.length === 1 ? `der Klasse ${k[0]}` : `der Klassen ${k.slice(0, -1).join(', ')} und ${k[k.length - 1]}`;
+  }
+  function betreuerText(f) {
+    const b = begleitPersonen(f).map((p) => `${p.geschlecht === 'w' ? 'Frau ' : p.geschlecht === 'm' ? 'Herr ' : ''}${p.vorname} ${p.nachname}`.trim());
+    return b.length > 1 ? `${b.slice(0, -1).join(', ')} und ${b[b.length - 1]}` : (b[0] || '');
+  }
+  function genehmigung() {
+    const f = fahrt();
+    const d = plan.dienststelle;
+    const h = new Date();
+    const heute = `${String(h.getDate()).padStart(2, '0')}.${String(h.getMonth() + 1).padStart(2, '0')}.${h.getFullYear()}`;
+    const ski = (V.FAHRTARTEN[f.art] || {}).ski;
+    const g = { titel: ski ? 'Genehmigung der Skifahrt' : `Genehmigung der Klassenfahrt`, untertitel: ski ? 'zur Vorlage beim Skigebiet' : 'zur Vorlage beim Veranstalter',
+      gruppe: klassenText(A.teilnehmende(f)), betreuer: betreuerText(f), datum: `${d.ort || ''}${d.ort ? ', den ' : ''}${heute}`, ...(f.genehmigung || {}) };
+    const zeit = [f.von, f.bis].filter(Boolean).map(deDatum).join(' – ');
+    dialog('Genehmigungsschreiben', `
+      <label>Überschrift <input name="titel" value="${esc(g.titel)}"></label>
+      <label>Zusatz <input name="untertitel" value="${esc(g.untertitel)}"></label>
+      <label>Gruppe <input name="gruppe" value="${esc(g.gruppe)}" placeholder="z. B. des 10. Jahrgangs"></label>
+      <label>Betreuer/innen <input name="betreuer" value="${esc(g.betreuer)}" placeholder="Frau … und Herr …"></label>
+      <label>Ort, Datum <input name="datum" value="${esc(g.datum)}"></label>
+      <p class="muted small">Text: „Hiermit genehmige ich die offizielle Schulveranstaltung ${esc(g.gruppe || '…')} vom ${esc(zeit || '…')} nach ${esc(f.ziel || '…')}${f.unterkunft ? ` in die Unterkunft ${esc(f.unterkunft)}` : ''}. Verantwortliche Betreuer werden ${esc(g.betreuer || '…')} sein.“ Briefkopf aus der Dienststelle (Reiter A1-Bescheinigung).</p>`,
+    [['Abbrechen'], ['PDF erzeugen', 'primary', async (x) => {
+      f.genehmigung = { titel: x.titel, untertitel: x.untertitel, gruppe: x.gruppe, betreuer: x.betreuer };
+      geaendert();
+      const datei = await api('export-pdf', P.genehmigung(plan, f, { ...x }), dateiname('Genehmigung'));
+      if (datei) { toast('PDF gespeichert.'); api('show-file', datei).catch(() => {}); }
+    }]]);
   }
 
   // ---------- A1-Bescheinigung ----------
   const LK_FELDER = [
-    ['name', 'Name'], ['vorname', 'Vorname'], ['titel', 'Titel'], ['personalnummer', 'Personalnummer'],
+    ['name', 'Name'], ['vorname', 'Vorname'], ['geschlecht', 'Geschlecht (m/w)'], ['titel', 'Titel'], ['personalnummer', 'Personalnummer'],
     ['geburtsname', 'Geburtsname'], ['geburtsdatum', 'Geburtsdatum', 'date'], ['geburtsort', 'Geburtsort'], ['geburtsland', 'Geburtsland'],
     ['staatsangehoerigkeit', 'Staatsangehörigkeit'], ['strasse', 'Straße'], ['hausnummer', 'Hausnummer'], ['plz', 'PLZ'], ['ort', 'Ort'],
     ['svnr', 'Sozialversicherungsnr.'], ['versorgungswerkName', 'Versorgungswerk (falls Mitglied)'], ['kvName', 'Gesetzliche Krankenkasse']
@@ -710,7 +800,7 @@
       <div class="card grow form" data-obj="dst">
         <h2>Dienststelle <span class="muted small">(für alle Fahrten)</span></h2>
         ${dfeld('bezeichnung', 'Bezeichnung')}${dfeld('laufzeichen', 'Laufzeichen')}${dfeld('vorname', 'Ansprechpartner Vorname')}${dfeld('name', 'Ansprechpartner Name')}
-        ${dfeld('telefon', 'Telefon')}${dfeld('email', 'E-Mail')}${dfeld('betriebsnr', 'Betriebs-Nr.')}
+        ${dfeld('strasse', 'Straße und Nr.')}${dfeld('plzOrt', 'PLZ und Ort')}${dfeld('telefon', 'Telefon')}${dfeld('email', 'E-Mail')}${dfeld('betriebsnr', 'Betriebs-Nr.')}
         ${dfeld('ort', 'Ort (für „Ort, Datum“)')}${dfeld('unterzeichner', 'Unterzeichner/in (Schulleitung)')}
       </div>
       <div class="card grow form" data-obj="a1e">
@@ -756,6 +846,7 @@
       </ul>
       <h2>Daten löschen</h2>
       <div class="io"><div><b>Skidaten löschen</b><div class="muted small">Größe, Gewicht, Schuhgröße, Kopfumfang, Können, Sportart und Leihmaterial aller SuS (z. B. nach der Rückgabe).</div></div><button class="danger" data-a="loeschSki">Löschen …</button></div>
+      <div class="io"><div><b>Bankdaten löschen</b><div class="muted small">IBAN und Kontoinhaber aller SuS dieser Fahrt löschen (nach erfolgter Rückzahlung).</div></div><button class="danger" data-a="loeschIban">Löschen …</button></div>
       <div class="io"><div><b>Belege entfernen</b><div class="muted small">${belege} hochgeladene Belegdateien aus der Planung entfernen (Rechnungen bleiben).</div></div><button class="danger" data-a="loeschBelege" ${belege ? '' : 'disabled'}>Entfernen …</button></div>
       <div class="io"><div><b>Fahrt „${esc(f.name)}“ zurücksetzen</b><div class="muted small">Alle Schüler-, Abrechnungs- und Checklistendaten dieser Fahrt löschen und mit der leeren Vorlage neu beginnen.</div></div><button class="danger" data-a="loeschFahrt">Zurücksetzen …</button></div>
     </div>`;
@@ -786,7 +877,7 @@
     }),
     a1Mit: (b, p) => { const ids = fahrt().a1.personIds; const i = ids.indexOf(p.id); if (i >= 0) ids.splice(i, 1); else ids.push(p.id); geaendert(); render(); },
     a1Pdf: (b, p) => a1Pdf(p),
-    skiVorlage: () => skiVorlage(), skiExcel: () => skiExcel(),
+    vorlage: (b) => vorlageWaehlen(b.dataset.art), excel: (b) => excelExport(b.dataset.art), genehmigung: () => genehmigung(),
     checkNeu: () => {
       const t = $('#neuerSchritt').value.trim(); if (!t) return $('#neuerSchritt').focus();
       fahrt().checkliste.push({ id: V.neueId('c'), text: t, ebene: 0, erledigt: false, erledigtAm: '', faellig: '', notiz: '' });
@@ -818,7 +909,11 @@
     belegLaden: async (b, x) => { const r = await api('beleg-laden'); if (r) { x.beleg = r; if (!x.titel) x.titel = r.name.replace(/\.[^.]+$/, ''); geaendert(); render(); } },
     belegSpeichern: async (b, x) => { const f = await api('beleg-speichern', x.beleg); if (f) api('show-file', f).catch(() => {}); },
     belegWeg: (b, x) => bestaetige('Beleg entfernen', `Beleg „${esc(x.beleg.name)}“ entfernen?`, 'Entfernen', () => { x.beleg = null; geaendert(); render(); }),
-    pdfTn: () => pdf('pdfTn'), pdfVers: () => pdf('pdfVers'), pdfSki: () => pdf('pdfSki'), pdfAbr: () => pdf('pdfAbr'), pdfZi: () => pdf('pdfZi'), pdfSport: () => pdf('pdfSport'),
+    pdfTn: () => pdf('pdfTn'), pdfVers: () => pdf('pdfVers'), pdfSki: () => pdf('pdfSki'), pdfAbr: () => pdf('pdfAbr'), pdfZi: () => pdf('pdfZi'), pdfEssen: () => pdf('pdfEssen'), pdfSport: () => pdf('pdfSport'),
+    loeschIban: () => bestaetige('Bankdaten löschen', 'IBAN und Kontoinhaber aller SuS dieser Fahrt löschen?', 'Löschen', () => {
+      for (const s of fahrt().schueler) { delete s.iban; delete s.kontoinhaber; }
+      geaendert(); render(); toast('Bankdaten gelöscht.');
+    }),
     loeschSki: () => bestaetige('Skidaten löschen', 'Alle Skidaten dieser Fahrt löschen?', 'Löschen', () => {
       for (const s of fahrt().schueler) Object.assign(s, { sportart: '', koennen: '', groesse: '', gewicht: '', schuhgroesse: '', kopfumfang: '', material: {} });
       geaendert(); render(); toast('Skidaten gelöscht.');

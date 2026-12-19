@@ -249,32 +249,53 @@ handle('a1-pdf', async (d, baseName) => {
   return merke(r.filePath);
 });
 
-// ---------- Skiverleih: Excel-Vorlage des Verleihs ausfüllen ----------
-handle('ski-vorlage-laden', async () => {
+// ---------- Excel-Vorlagen der Veranstalter ausfüllen (Skiverleih, Teilnehmerliste) ----------
+const VORLAGE_ART = { ski: 'Excel-Vorlage des Skiverleihs wählen', tn: 'Teilnehmerliste des Veranstalters (Excel) wählen' };
+handle('vorlage-laden', async (art) => {
+  if (!VORLAGE_ART[art]) throw new Error('Unbekannte Vorlage.');
   const r = await dialog.showOpenDialog(win, {
-    title: 'Excel-Vorlage des Skiverleihs wählen', properties: ['openFile'], defaultPath: app.getPath('downloads'),
+    title: VORLAGE_ART[art], properties: ['openFile'], defaultPath: app.getPath('downloads'),
     filters: [{ name: 'Excel', extensions: ['xlsx'] }]
   });
   if (r.canceled || !r.filePaths[0]) return null;
   const f = pruefeGroesse(r.filePaths[0], 5e6);
   const buf = fs.readFileSync(f);
   const X = require('./src/xlsxvorlage');
-  const a = X.analysiere(X.leseZip(buf)); // prüft, ob die Kopfzeile erkannt wird
-  return { name: path.basename(f), daten: buf.toString('base64'), zeilen: a.zeilen.length };
+  let info;
+  if (art === 'ski') info = `${X.analysiere(X.leseZip(buf)).zeilen.length} vorbereitete Zeilen`;
+  else {
+    const g = X.fuelleTeilnehmerliste(buf, { kopf: {}, begleitung: [], schueler: [] }).gefunden;
+    const sus = g.bereiche.find((x) => x.art === 'schueler');
+    if (!sus) throw new Error('In der Vorlage wurde keine Kopfzeile „Nachname (Schülerinnen und Schüler)“ gefunden.');
+    const bg = g.bereiche.find((x) => x.art === 'begleitung');
+    info = `${sus.freie.length} Zeilen für SuS${bg ? `, ${bg.freie.length} für Begleitpersonen` : ''}`;
+  }
+  return { name: path.basename(f), daten: buf.toString('base64'), info };
 });
 
-handle('ski-excel', async (vorlage, personen, baseName) => {
+const kurz = (v) => (typeof v === 'string' ? v.slice(0, 200) : typeof v === 'number' && Number.isFinite(v) ? String(v) : '');
+const personenListe = (l, felder) => (Array.isArray(l) ? l : []).slice(0, 500).map((p) => Object.fromEntries(felder.map((k) => [k, kurz((p || {})[k])])));
+
+handle('excel-export', async (art, vorlage, daten, baseName) => {
+  if (!VORLAGE_ART[art]) throw new Error('Unbekannte Vorlage.');
   const buf = Buffer.from(String(vorlage || ''), 'base64');
   if (!buf.length || buf.length > 5e6) throw new Error('Keine gültige Vorlage hinterlegt.');
-  const FELD = ['nachname', 'vorname', 'gewicht', 'groesse', 'koennen', 'alter', 'material', 'schuhgroesse', 'helm'];
-  const liste = (Array.isArray(personen) ? personen : []).slice(0, 500).map((p) => Object.fromEntries(FELD.map((k) => [k, typeof (p || {})[k] === 'string' ? p[k].slice(0, 100) : ''])));
-  const name = String(baseName || 'Skimaterial').replace(/[\\/:*?"<>|]/g, '_');
+  const X = require('./src/xlsxvorlage');
+  const d = daten && typeof daten === 'object' ? daten : {};
+  const erzeuge = art === 'ski'
+    ? () => X.fuelle(buf, personenListe(d.personen, ['nachname', 'vorname', 'gewicht', 'groesse', 'koennen', 'alter', 'material', 'schuhgroesse', 'helm']))
+    : () => X.fuelleTeilnehmerliste(buf, {
+      kopf: Object.fromEntries(Object.entries(d.kopf && typeof d.kopf === 'object' ? d.kopf : {}).map(([k, v]) => [k, kurz(v)])),
+      begleitung: personenListe(d.begleitung, ['nachname', 'vorname', 'geschlecht', 'geburtsdatum']),
+      schueler: personenListe(d.schueler, ['nachname', 'vorname', 'geschlecht', 'geburtsdatum'])
+    });
+  const erg = erzeuge(); // vor dem Dialog, damit Fehler (zu wenige Zeilen) sofort kommen
+  const name = String(baseName || 'Liste').replace(/[\\/:*?"<>|]/g, '_');
   const r = await dialog.showSaveDialog(win, {
-    title: 'Excel für den Skiverleih speichern', defaultPath: path.join(app.getPath('downloads'), `${name}.xlsx`),
+    title: 'Excel speichern', defaultPath: path.join(app.getPath('downloads'), `${name}.xlsx`),
     filters: [{ name: 'Excel', extensions: ['xlsx'] }]
   });
   if (r.canceled || !r.filePath) return null;
-  const erg = require('./src/xlsxvorlage').fuelle(buf, liste);
   fs.writeFileSync(r.filePath, erg.datei);
   return merke(r.filePath);
 });

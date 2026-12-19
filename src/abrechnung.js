@@ -110,6 +110,18 @@
   }
 
   const FUER_SPORT = ['Ski', 'Snowboard'];
-  const api = { FUER_SPORT, berechne, zuCent, euro, teilnehmende, floorDiv };
+  // IBAN: Leerzeichen raus, Großbuchstaben, in Vierergruppen; Prüfung nach ISO 13616 (mod 97)
+  const ibanRoh = (v) => String(v || '').replace(/\s+/g, '').toUpperCase();
+  const ibanFormat = (v) => ibanRoh(v).replace(/(.{4})(?=.)/g, '$1 ');
+  function ibanOk(v) {
+    const s = ibanRoh(v);
+    if (!/^[A-Z]{2}\d{2}[A-Z0-9]{10,30}$/.test(s)) return false;
+    if (s.startsWith('DE') && s.length !== 22) return false;
+    const r = (s.slice(4) + s.slice(0, 4)).replace(/[A-Z]/g, (c) => String(c.charCodeAt(0) - 55));
+    let rest = 0;
+    for (const ch of r) rest = (rest * 10 + Number(ch)) % 97;
+    return rest === 1;
+  }
+  const api = { FUER_SPORT, berechne, zuCent, euro, teilnehmende, floorDiv, ibanOk, ibanFormat };
   if (typeof module !== 'undefined' && module.exports) module.exports = api; else root.KfAbrechnung = api;
 })(typeof window !== 'undefined' ? window : globalThis);

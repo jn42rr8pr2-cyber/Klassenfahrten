@@ -44,6 +44,8 @@
     groesse: { label: 'Körpergröße (cm)', alias: ['groesse', 'koerpergroesse', 'groessecm', 'koerpergroessecm', 'height'] },
     gewicht: { label: 'Gewicht (kg)', alias: ['gewicht', 'gewichtkg', 'koerpergewicht', 'weight'] },
     schuhgroesse: { label: 'Schuhgröße', alias: ['schuhgroesse', 'schuh', 'schuhe', 'schuhgroesseeu', 'shoesize'] },
+    iban: { label: 'IBAN', alias: ['iban', 'ibanrueckzahlung', 'bankverbindung'] },
+    kontoinhaber: { label: 'Kontoinhaber/in', alias: ['kontoinhaber', 'kontoinhaberin', 'inhaber'] },
     kopfumfang: { label: 'Kopfumfang (cm)', alias: ['kopfumfang', 'kopfumfangcm', 'helmgroesse', 'helm'] }
   };
 
@@ -64,6 +66,7 @@
       else if (map.gewicht === undefined && n.includes('gewicht')) map.gewicht = i;
       else if (map.groesse === undefined && (n.includes('koerpergroess') || n.includes('wiegross') || n.includes('groesse'))) map.groesse = i;
       else if (map.kopfumfang === undefined && n.includes('kopfumfang')) map.kopfumfang = i;
+      else if (map.iban === undefined && n.includes('iban')) map.iban = i;
       else if (map.sportart === undefined && (n.includes('sportart') || n.includes('skioder') || n.includes('snowboard'))) map.sportart = i;
     });
     // „Name“ nicht nutzen, wenn es getrennte Spalten gibt
@@ -159,7 +162,9 @@
         groesse: groesseCm(g(z, 'groesse')),
         gewicht: zahl(g(z, 'gewicht')),
         schuhgroesse: schuh(g(z, 'schuhgroesse')),
-        kopfumfang: zahl(g(z, 'kopfumfang'))
+        kopfumfang: zahl(g(z, 'kopfumfang')),
+        iban: g(z, 'iban').replace(/\s+/g, '').toUpperCase().replace(/(.{4})(?=.)/g, '$1 '),
+        kontoinhaber: g(z, 'kontoinhaber')
       });
     }
     const spalten = Object.fromEntries(Object.entries(sp).map(([f, i]) => [f, zeilen[k][i]]));

@@ -231,3 +231,30 @@ test('Skiverleih-Excel: Vorlage wird ausgefüllt, Formatierung bleibt, Zeilen we
   const w = e.find((x) => x.name === 'xl/workbook.xml').daten.toString();
   assert.match(w, /\$J\$8</); assert.match(w, /fullCalcOnLoad="1"/);
 });
+
+test('IBAN-Prüfung', () => {
+  assert.equal(A.ibanOk('DE89 3704 0044 0532 0130 00'), true);
+  assert.equal(A.ibanOk('DE89370400440532013001'), false);
+  assert.equal(A.ibanOk('DE12 3456'), false);
+  assert.equal(A.ibanFormat('de89370400440532013000'), 'DE89 3704 0044 0532 0130 00');
+});
+
+test('Teilnehmerliste des Veranstalters: Kopf, Begleitpersonen, SuS', () => {
+  const X = require('../src/xlsxvorlage');
+  const z = (r, v) => `<c r="${r}" s="1"${v === undefined ? '/>' : ` t="inlineStr"><is><t>${v}</t></is></c>`}`;
+  const n = (r, v) => `<c r="${r}" s="2"><v>${v}</v></c>`;
+  const sheet = '<worksheet><sheetData>'
+    + `<row r="3">${z('B3', 'Name Schule/Gruppe:')}${z('C3')}</row><row r="4">${z('B4', 'Abholtag der Skipässe (Datum):')}${z('C4')}</row>`
+    + `<row r="6">${z('B6', 'Nachname (Begleitpersonen)')}${z('C6', 'Vorname')}${z('D6', 'Geschlecht')}${z('E6', 'Geburtsdatum')}</row>`
+    + `<row r="7">${n('A7', 1)}</row><row r="8"><c r="A8"/></row>`
+    + `<row r="9">${z('B9', 'Nachname (Schülerinnen und Schüler)')}${z('C9', 'Vorname')}${z('D9', 'Geschlecht')}${z('E9', 'Geburtsdatum')}</row>`
+    + `<row r="10">${n('A10', 1)}</row><row r="11">${n('A11', 2)}</row></sheetData></worksheet>`;
+  const v = X.schreibeZip([{ name: 'xl/worksheets/sheet1.xml', daten: Buffer.from(sheet) }]);
+  const r = X.fuelleTeilnehmerliste(v, { kopf: { schule: 'Schule', skipassTag: '2027-01-10' }, begleitung: [{ nachname: 'L', vorname: 'E', geschlecht: 'w', geburtsdatum: '1990-01-01' }], schueler: [{ nachname: 'S', vorname: 'K', geschlecht: 'm', geburtsdatum: '2010-03-01' }] });
+  const xml = X.leseZip(r.datei)[0].daten.toString();
+  assert.match(xml, /C3"[^>]*><is><t[^>]*>Schule</);
+  assert.match(xml, /C4"[^>]*><is><t[^>]*>10\.01\.2027</);
+  assert.match(xml, /<c r="B7" t="inlineStr"><is><t xml:space="preserve">L</);
+  assert.match(xml, /<c r="E10"><v>40238<\/v>/); // 01.03.2010 als Excel-Datum
+  assert.throws(() => X.fuelleTeilnehmerliste(v, { schueler: [{}, {}, {}] }), /nur 2 Zeilen/);
+});

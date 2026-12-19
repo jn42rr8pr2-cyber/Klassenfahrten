@@ -201,4 +201,79 @@ function fuelle(vorlage, personen) {
   return { datei: schreibeZip(eintraege), zeilen: zeilen.length, zusaetzlich: extra.length, spalten: a.spalten };
 }
 
-module.exports = { fuelle, analysiere, leseZip, schreibeZip, setzeZeile };
+// ---------- Teilnehmerliste des Veranstalters (z. B. Klühspies) ----------
+// Kopfangaben: Beschriftung in einer Zelle, Wert in der Zelle rechts daneben.
+// Bereiche: Kopfzeile mit „Nachname (…)“, darunter nummerierte Zeilen (Spalte A).
+const KOPF_TN = [
+  ['schule', (n) => n.startsWith('nameschule') || n.startsWith('schule')],
+  ['leitung', (n) => n.startsWith('namegruppenleit') || n.startsWith('gruppenleit')],
+  ['telefon', (n) => n.startsWith('telefon') || n.startsWith('handy')],
+  ['email', (n) => n.startsWith('email')],
+  ['unterkunft', (n) => n.startsWith('nameunterkunft') || n.startsWith('namederunterkunft') || n.startsWith('unterkunft')],
+  ['aufenthalt', (n) => n.startsWith('aufenthalt')],
+  ['skipassOrt', (n) => n.startsWith('abholort')],
+  ['skipassTag', (n) => n.startsWith('abholtag')],
+  ['vorgang', (n) => n.startsWith('vorgang') || n.includes('vouchernummer')]
+];
+const SPALTEN_TN = [
+  ['nachname', (n) => n.startsWith('nachname') || n === 'name'],
+  ['vorname', (n) => n.startsWith('vorname')],
+  ['geschlecht', (n) => n.startsWith('geschlecht')],
+  ['geburtsdatum', (n) => n.startsWith('geburtsdatum') || n.startsWith('gebdatum')]
+];
+const excelDatum = (iso) => { const m = String(iso || '').match(/^(\d{4})-(\d{2})-(\d{2})$/); return m ? Math.round((Date.UTC(+m[1], +m[2] - 1, +m[3]) - Date.UTC(1899, 11, 30)) / 86400000) : iso || ''; };
+
+// daten: { kopf: { schule, leitung, … }, begleitung: [personen], schueler: [personen] } – Person: { nachname, vorname, geschlecht, geburtsdatum (ISO) }
+function fuelleTeilnehmerliste(vorlage, daten) {
+  const eintraege = leseZip(vorlage);
+  if (eintraege.some((e) => /vbaProject\.bin$/i.test(e.name))) throw new Error('Vorlagen mit Makros werden nicht unterstützt.');
+  const get = (n) => (eintraege.find((e) => e.name === n) || {}).daten;
+  const texte = geteilteTexte(get('xl/sharedStrings.xml') && get('xl/sharedStrings.xml').toString('utf8'));
+  const blatt = eintraege.filter((e) => /^xl\/worksheets\/sheet\d+\.xml$/.test(e.name)).sort((a, b) => a.name.localeCompare(b.name, 'en', { numeric: true }))[0];
+  if (!blatt) throw new Error('Die Vorlage enthält kein Tabellenblatt.');
+  let xml = blatt.daten.toString('utf8');
+  const zeilen = [...xml.matchAll(/<row\s[^>]*\br="(\d+)"[^>]*?(?:\/>|>([\s\S]*?)<\/row>)/g)].map((r) => ({ nr: Number(r[1]), zellen: [...(r[2] || '').matchAll(ZELLE)].map((c) => ({ sp: c[1], text: zellText(c[0], texte) })) }));
+  const naechsteSp = (sp) => { let n = spalteNr(sp) + 1, t = ''; while (n > 0) { const r = (n - 1) % 26; t = String.fromCharCode(65 + r) + t; n = Math.floor((n - 1) / 26); } return t; };
+  const gefunden = { kopf: [], bereiche: [] };
+  const aenderungen = new Map(); // Zeile → { Spalte: Wert }
+  const setze = (z, sp, w) => { if (!aenderungen.has(z)) aenderungen.set(z, {}); aenderungen.get(z)[sp] = w; };
+  for (const z of zeilen) {
+    for (const c of z.zellen) {
+      const n = norm(c.text);
+      if (!n) continue;
+      const k = KOPF_TN.find(([, passt]) => passt(n));
+      if (k && daten.kopf && daten.kopf[k[0]] !== undefined && !gefunden.kopf.includes(k[0])) {
+        let w = daten.kopf[k[0]];
+        if (/^\d{4}-\d{2}-\d{2}$/.test(String(w))) w = String(w).split('-').reverse().join('.'); // Kopfzellen haben kein Datumsformat
+        setze(z.nr, naechsteSp(c.sp), w); gefunden.kopf.push(k[0]);
+      }
+      if (n.startsWith('nachname')) {
+        const art = n.includes('begleit') || n.includes('lehrer') || n.includes('betreuer') ? 'begleitung' : 'schueler';
+        const spalten = {};
+        for (const d of z.zellen) { const m = norm(d.text); const f = SPALTEN_TN.find(([, passt]) => passt(m)); if (f && !spalten[f[0]]) spalten[f[0]] = d.sp; }
+        const freie = [];
+        for (const w of zeilen.filter((x) => x.nr > z.nr)) {
+          const a = w.zellen.find((x) => x.sp === 'A');
+          if (!a || !/^\d+$/.test(a.text.trim())) break;
+          freie.push(w.nr);
+        }
+        gefunden.bereiche.push({ art, zeile: z.nr, spalten, freie });
+      }
+    }
+  }
+  for (const art of ['begleitung', 'schueler']) {
+    const b = gefunden.bereiche.find((x) => x.art === art);
+    const personen = daten[art] || [];
+    if (!b) { if (personen.length) throw new Error(`In der Vorlage fehlt der Bereich für ${art === 'begleitung' ? 'Begleitpersonen' : 'Schülerinnen und Schüler'}.`); continue; }
+    if (personen.length > b.freie.length) throw new Error(`Die Vorlage hat nur ${b.freie.length} Zeilen für ${art === 'begleitung' ? 'Begleitpersonen' : 'Schülerinnen und Schüler'}, es sind aber ${personen.length}. Bitte in der Vorlage Zeilen ergänzen.`);
+    b.freie.forEach((z, i) => {
+      const p = personen[i] || {};
+      for (const [feld, sp] of Object.entries(b.spalten)) setze(z, sp, feld === 'geburtsdatum' ? excelDatum(p[feld]) : (p[feld] ?? ''));
+    });
+  }
+  for (const [z, werte] of aenderungen) xml = setzeZeile(xml, z, werte);
+  blatt.daten = Buffer.from(xml, 'utf8');
+  return { datei: schreibeZip(eintraege), gefunden };
+}
+
+module.exports = { fuelle, analysiere, leseZip, schreibeZip, setzeZeile, fuelleTeilnehmerliste, excelDatum };
