@@ -32,7 +32,7 @@
   function geaendert() {
     $('#speicherStatus').textContent = 'Ungespeicherte Änderungen …';
     clearTimeout(speicherTimer);
-    speicherTimer = setTimeout(speichern, 700);
+    speicherTimer = setTimeout(speichern, 3000); // seltener speichern schont Cloud-Ordner; beim Verlassen des Fensters sofort
   }
   async function speichern(erzwingen) {
     speicherTimer = null;
@@ -72,7 +72,13 @@
       else if (r.passwort) { plan = null; $('#main').innerHTML = ''; await api('sperren'); zeigeSperre('passwort', `Datei: ${pfad}`); }
     } catch (e) { fehler(e); }
   };
-  window.addEventListener('beforeunload', () => { if (speicherTimer) { clearTimeout(speicherTimer); speichern(); } });
+  // Fenster schließen: ausstehende Änderungen erst speichern, dann schließen
+  window.addEventListener('beforeunload', (e) => {
+    if (!speicherTimer && !speichertGerade) return;
+    e.returnValue = false;
+    clearTimeout(speicherTimer); speicherTimer = null;
+    Promise.resolve(speichertGerade ? new Promise((r) => setTimeout(r, 300)) : speichern()).catch(() => {}).finally(() => window.close());
+  });
   window.addEventListener('blur', () => { if (speicherTimer) { clearTimeout(speicherTimer); speichern(); } });
 
   // ---------- Start / Sperre ----------
@@ -907,7 +913,7 @@
         <li>Nur erforderliche Daten erfassen (Datenminimierung, Art. 5 DSGVO). Keine Gesundheitsdaten.</li>
         <li>Nach Abschluss der Fahrt und der Abrechnung die Daten löschen. Aufbewahrungsfristen für die Abrechnung (Schulverwaltung) beachten: dafür genügt das Abrechnungs-PDF.</li>
         <li>Geräteübergreifend: Datei in iCloud Drive (oder einen anderen synchronisierten Ordner) legen. Änderungen anderer Geräte werden automatisch geladen; überschrieben wird nie ungefragt.</li>
-        <li>Neben der Datei liegt eine Sicherung der vorigen Fassung (<code>.kfp.bak</code>, ebenfalls verschlüsselt).</li>
+        <li>Eine Sicherung der vorigen Fassung liegt im Programmordner unter „Sicherungen“ (ebenfalls verschlüsselt), nicht neben der Datei.</li>
       </ul>
       <h2>Daten löschen</h2>
       <div class="io"><div><b>Skidaten löschen</b><div class="muted small">Größe, Gewicht, Schuhgröße, Kopfumfang, Können, Sportart und Leihmaterial aller SuS (z. B. nach der Rückgabe).</div></div><button class="danger" data-a="loeschSki">Löschen …</button></div>

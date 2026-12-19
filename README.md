@@ -19,7 +19,7 @@ Entwicklung: `npm install`, `npm start`, `npm test`.
 - Die ganze Planung steht in **einer verschlüsselten Datei** (`Klassenfahrten.kfp`, Standard: Ordner Downloads, änderbar über „Datei …“ → „Speicherort ändern“, z. B. iCloud Drive).
 - Jede Änderung wird sofort gespeichert. Beim Start wird der letzte Stand geöffnet, nachdem das Passwort eingegeben wurde (es wird nie gespeichert).
 - **Geräteübergreifend**: Datei in iCloud Drive o. ä. legen (Datei … → Speicherort ändern) und auf dem anderen Gerät öffnen (Datei … → Andere Planung öffnen). Änderungen anderer Geräte werden beim Wechsel ins Fenster bzw. alle 20 s geladen. Wurde die Datei anderswo geändert, während hier ungespeicherte Änderungen bestehen, wird nichts überschrieben: man wählt, welche Fassung gilt.
-- Neben der Datei liegt die vorige Fassung als `.kfp.bak` (ebenfalls verschlüsselt).
+- Die vorige Fassung wird im Programmordner (`userData/Sicherungen`) gesichert, ebenfalls verschlüsselt. Neben der Planungsdatei entstehen keine weiteren Dateien (wichtig für iCloud/OneDrive).
 - Das Passwort lässt sich nicht wiederherstellen.
 
 ## Datenschutz und Sicherheit
@@ -48,5 +48,7 @@ MIT, © 2026 Felix Bartels (siehe LICENSE).
 ### Neu in 0.3.4
 - Abrechnung: „einzelne SuS“ mit Haken „je SuS“: jede gewählte Person zahlt den eingegebenen Betrag (ohne Haken wird geteilt).
 - Abrechnung: „eigener Betrag je SuS“ (z. B. Skimaterial) bekommt eine eigene Spalte unter „Je Schüler/in“; Beträge per „Beträge setzen …“ (alle, Ski, Snowboard, Leihende) und einzeln änderbar. Liegt die Gesamtrechnung vor, meldet das Programm Abweichungen zur Summe der Einzelbeträge.
+- Speichern: keine `.bak`/`.tmp` mehr neben der Datei (iCloud legte davon Konfliktkopien an), Speichern 3 s nach der letzten Änderung bzw. beim Verlassen des Fensters.
+- Tabellen: Kopfzeile bleibt beim Scrollen sichtbar, Linien zwischen den Spalten.
 - Teilnehmende: Spalte mit aktuellem Alter, 🎂 bei Geburtstag während der Fahrt (auch im Überblick).
 - Import: Spalte „m/w/d/o“ wird als Geschlecht erkannt.

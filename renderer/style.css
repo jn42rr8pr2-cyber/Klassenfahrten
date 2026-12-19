@@ -96,3 +96,10 @@ table.edit td input[type=date] { width: 150px !important; }
 input.iban { width: 210px; font-family: ui-monospace, Consolas, monospace; font-size: 12px; }
 input.iban.fehler { border-color: var(--warn, #c62828); background: rgba(198, 40, 40, .08); }
 .gebtag { margin-left: 4px; cursor: help; }
+/* Tabellen: Kopfzeile bleibt beim Scrollen sichtbar, Linien zwischen den Spalten */
+th, td { border-right: 1px solid var(--line-soft); }
+th:last-child, td:last-child { border-right: 0; }
+thead th { position: sticky; top: 0; z-index: 2; background: var(--bg-card); box-shadow: inset 0 -1px 0 var(--line); }
+.tabwrap { overflow: auto; max-height: calc(100vh - 230px); }
+main thead th { top: -16px; } /* main hat 16px Innenabstand */
+.tabwrap thead th, .zuteilung thead th, .susliste thead th { top: 0; }
