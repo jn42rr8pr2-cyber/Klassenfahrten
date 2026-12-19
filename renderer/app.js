@@ -471,7 +471,21 @@
         <td>${inp(x, 'notiz', 'e-n-' + x.id, 'placeholder="z. B. Anzahlung"')}</td>
         <td><button class="mini" data-a="einLoeschen" title="löschen">✕</button></td>
       </tr>`).join('');
-    const rech = f.rechnungen.map((x) => {
+    const geplant = f.rechnungen.filter((x) => x.geplant);
+    const plan_ = geplant.map((x) => {
+      const n = (x.schuelerIds || []).length;
+      return `<tr data-obj="rech" data-id="${esc(x.id)}">
+        <td><input type="date" data-f="datum" data-fk="r-d-${esc(x.id)}" value="${esc(x.datum)}" title="erwartet am"></td>
+        <td>${inp(x, 'titel', 'r-t-' + x.id, 'placeholder="z. B. Eintritt Therme"')}</td>
+        <td class="z"><input data-f="betragCent" data-typ="cent" data-fk="r-b-${esc(x.id)}" value="${A.euro(x.betragCent, true)}"></td>
+        <td><select data-f="fuer" data-fk="r-f-${esc(x.id)}"><option value="alle" ${x.fuer !== 'einzeln' ? 'selected' : ''}>alle Teilnehmenden</option><option value="einzeln" ${x.fuer === 'einzeln' ? 'selected' : ''}>einzelne SuS</option></select>
+          ${x.fuer === 'einzeln' ? `<button class="link" data-a="rechSus">${n ? `${n} SuS` : 'SuS wählen …'}</button>` : ''}</td>
+        <td class="cb"><input type="checkbox" data-f="gutschrift" data-fk="r-g-${esc(x.id)}" ${x.gutschrift ? 'checked' : ''} title="erwartete Gutschrift/Zuschuss"></td>
+        <td class="nowrap"><button class="mini" data-a="planIstDa" title="Rechnung ist eingegangen: in die Rechnungen verschieben">✓ Rechnung liegt vor</button></td>
+        <td><button class="mini" data-a="rechLoeschen" title="löschen">✕</button></td>
+      </tr>`;
+    }).join('');
+    const rech = f.rechnungen.filter((x) => !x.geplant).map((x) => {
       const n = (x.schuelerIds || []).length;
       return `<tr data-obj="rech" data-id="${esc(x.id)}">
         <td><input type="date" data-f="datum" data-fk="r-d-${esc(x.id)}" value="${esc(x.datum)}"></td>
@@ -497,8 +511,10 @@
       <div class="kennz">
         <div><b>${A.euro(erg.summeEinzahlungen)}</b><span>Einzahlungen</span></div>
         <div><b>${A.euro(erg.summeRechnungen)}</b><span>Rechnungen</span></div>
-        <div><b>${A.euro(erg.kasse)}</b><span>Kassenstand</span></div>
-        <div><b>${A.euro(erg.summeRueckzahlung)}</b><span>Rückzahlungen</span></div>
+        <div><b>${A.euro(erg.kasse)}</b><span>Kassenstand aktuell</span></div>
+        ${geplant.length ? `<div><b>${A.euro(erg.summeGeplant)}</b><span>Geplante Ausgaben</span></div>
+        <div><b>${A.euro(erg.kasseErwartet)}</b><span>Kassenstand voraussichtlich</span></div>` : ''}
+        <div><b>${A.euro(erg.summeRueckzahlung)}</b><span>Rückzahlungen${geplant.length ? ' voraussichtl.' : ''}</span></div>
         <div><b>${A.euro(erg.summeNachzahlung)}</b><span>Nachzahlungen</span></div>
         <div><b>${A.euro(erg.rest)}</b><span>Rest in der Kasse</span></div>
       </div>
@@ -509,6 +525,11 @@
         <p class="muted small">Summe: <b>${A.euro(erg.summeRechnungen)}</b> · Rechnungen „für alle“ werden gleichmäßig auf alle verteilt, die mitfahren. Belege werden verschlüsselt in der Planung gespeichert.</p>
       </div>
       <div class="card">
+        <div class="toolbar"><h2 style="margin:0">Geplante Ausgaben</h2><span class="muted small">erwartete Zahlungen ohne Rechnung</span><div class="spacer"></div><button data-a="planNeu" class="primary">+ Geplante Ausgabe</button></div>
+        ${geplant.length ? `<table class="edit"><thead><tr><th>erwartet am</th><th>Posten</th><th class="z">Betrag €</th><th>für</th><th title="Gutschrift/Zuschuss">Gutschr.</th><th></th><th></th></tr></thead><tbody>${plan_}</tbody></table>
+        <p class="muted small">Summe: <b>${A.euro(erg.summeGeplant)}</b> · Geht in die voraussichtlichen Kosten und Rückzahlungen ein. Liegt die Rechnung vor: Betrag anpassen und „Rechnung liegt vor“.</p>` : '<p class="muted small">Keine geplanten Ausgaben. Hier trägst du Kosten ein, die noch kommen (z. B. Eintritte, Rückfahrt), damit die Rückzahlung realistisch berechnet wird.</p>'}
+      </div>
+      <div class="card">
         <div class="toolbar"><h2 style="margin:0">Einzahlungen</h2><div class="spacer"></div>
           <button data-a="einAlle" title="Für alle Teilnehmenden denselben Betrag eintragen">Für alle …</button>
           <button data-a="einNeu" class="primary">+ Einzahlung</button></div>
@@ -516,7 +537,7 @@
         <p class="muted small">Summe: <b>${A.euro(erg.summeEinzahlungen)}</b></p>
       </div>
     <div class="card">
-      <h2>Kosten und Rückzahlung je Schüler/in</h2>
+      <h2>Kosten und Rückzahlung je Schüler/in${geplant.length ? ' <span class="muted small">(voraussichtlich, inkl. geplanter Ausgaben)</span>' : ''}</h2>
       ${erg.hinweise.map((h) => `<div class="hinweisbox klein">${esc(h)}</div>`).join('')}
       <p class="muted small">Ausgezahlt wird der größtmögliche Betrag: Jede Rückzahlung ist auf ganze Cent abgerundet, in der Kasse bleiben höchstens ${Math.max(erg.personen - 1, 0)} Cent (${erg.personen} Personen).</p>
       ${erg.liste.length ? `<table class="erg"><thead><tr><th>Name</th><th class="z">eingezahlt</th><th class="z">Anteil gemeinsam</th><th class="z">Einzelkosten</th><th class="z">Gesamtkosten</th><th class="z">Rückzahlung</th><th class="z">Nachzahlung</th></tr></thead><tbody>${ergZeilen}</tbody></table>` : '<p class="muted">Noch keine Teilnehmenden („fährt mit“) oder Einzahlungen.</p>'}
@@ -684,6 +705,8 @@
   // ---------- Aktionen ----------
   const verschiebe = (arr, el, d) => { const i = arr.indexOf(el), j = i + d; if (i < 0 || j < 0 || j >= arr.length) return; [arr[i], arr[j]] = [arr[j], arr[i]]; };
   const AKTIONEN = {
+    planNeu: () => { fahrt().rechnungen.push({ id: V.neueId('r'), titel: '', betragCent: 0, datum: '', fuer: 'alle', schuelerIds: [], gutschrift: false, beleg: null, geplant: true }); geaendert(); render(); },
+    planIstDa: (b, x) => { x.geplant = false; x.datum = heuteIso(); geaendert(); render(); toast(`„${x.titel || 'Ausgabe'}“ ist jetzt eine Rechnung. Beleg kannst du dort anhängen.`); },
     ziNeu: () => { const f = fahrt(); f.zimmer.push({ id: V.neueId('z'), name: String(f.zimmer.length + 1), betten: '4', notiz: '' }); geaendert(); render(); },
     ziMehr: () => dialog('Mehrere Zimmer anlegen', `<label>Anzahl <input name="n" value="6"></label><label>Betten je Zimmer <input name="b" value="4"></label><label>Nummern ab <input name="ab" value="1"></label>`,
       [['Abbrechen'], ['Anlegen', 'primary', (d) => {

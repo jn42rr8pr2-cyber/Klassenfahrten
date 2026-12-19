@@ -42,7 +42,7 @@ test('Rückzahlung: Maximalbetrag, höchstens n−1 Cent Rest', () => {
     f.rechnungen.push({ id: 'r4', titel: 'Zuschuss', betragCent: 3333, fuer: 'alle', gutschrift: true });
     const e = A.berechne(f);
     assert.ok(e.rest >= 0 && e.rest <= n - 1, `n=${n} rest=${e.rest}`);
-    assert.equal(e.liste.reduce((a, z) => a + z.rueckzahlungCent, 0) + e.rest, e.kasse);
+    assert.equal(e.liste.reduce((a, z) => a + z.rueckzahlungCent, 0) + e.rest, e.kasseErwartet);
     // Kosten = Einzahlung − Rückzahlung
     for (const z of e.liste) assert.equal(z.kostenCent, z.einzahlungCent - z.rueckzahlungCent);
   }
@@ -169,4 +169,19 @@ test('Entschlüsseln mit vorhandenem Schlüssel (anderes Gerät hat gespeichert)
   assert.deepEqual(K.entschluesselnMitSchluessel(buf, sk), { x: 2 });
   const anders = K.verschluesseln({ x: 3 }, K.neuerSchluessel('geheim123'));
   assert.equal(K.entschluesselnMitSchluessel(anders, sk), null);
+});
+
+test('Geplante Ausgaben verändern die voraussichtliche Rückzahlung, nicht den Kassenstand', () => {
+  const f = fahrtMit(3);
+  f.schueler.forEach((s) => f.einzahlungen.push({ id: 'e' + s.id, schuelerId: s.id, betragCent: 10000 }));
+  f.rechnungen.push({ id: 'r', titel: 'Bus', betragCent: 15000, fuer: 'alle' });
+  f.rechnungen.push({ id: 'p', titel: 'Eintritt', betragCent: 6000, fuer: 'alle', geplant: true });
+  const e = A.berechne(f);
+  assert.equal(e.kasse, 15000);
+  assert.equal(e.summeGeplant, 6000);
+  assert.equal(e.kasseErwartet, 9000);
+  assert.deepEqual(e.liste.map((z) => z.rueckzahlungCent), [3000, 3000, 3000]);
+  const ist = A.berechne(f, { ohneGeplant: true });
+  assert.deepEqual(ist.liste.map((z) => z.rueckzahlungCent), [5000, 5000, 5000]);
+  assert.equal(ist.summeGeplant, 0);
 });

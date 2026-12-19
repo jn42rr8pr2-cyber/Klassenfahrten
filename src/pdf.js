@@ -95,7 +95,7 @@
 
   // 4. Abrechnung (Übersicht)
   function abrechnung(plan, fahrt, erg, A) {
-    const r = fahrt.rechnungen.map((x) => `<tr><td>${dat(x.datum)}</td><td>${esc(x.titel)}${x.gutschrift ? ' (Gutschrift)' : ''}</td><td>${x.fuer === 'einzeln' ? `${(x.schuelerIds || []).length} SuS` : 'alle'}</td><td class="n">${A.euro((x.gutschrift ? -1 : 1) * x.betragCent)}</td></tr>`).join('');
+    const r = fahrt.rechnungen.map((x) => `<tr><td>${dat(x.datum)}</td><td>${esc(x.titel)}${x.gutschrift ? ' (Gutschrift)' : ''}${x.geplant ? ' <i>(geplant, noch ohne Rechnung)</i>' : ''}</td><td>${x.fuer === 'einzeln' ? `${(x.schuelerIds || []).length} SuS` : 'alle'}</td><td class="n">${A.euro((x.gutschrift ? -1 : 1) * x.betragCent)}</td></tr>`).join('');
     const p = sortiert(erg.liste.map((z) => ({ ...z.schueler, _z: z }))).map((s, i) => {
       const z = s._z;
       return `<tr><td class="nr">${i + 1}</td><td>${esc(s.nachname)}, ${esc(s.vorname)}</td><td class="n">${A.euro(z.einzahlungCent)}</td><td class="n">${A.euro(z.kostenCent)}</td>
@@ -103,11 +103,12 @@
     }).join('');
     const inhalt = `<h2 style="font-size:12pt">Rechnungen und Gutschriften</h2>
       <table><thead><tr><th>Datum</th><th>Posten</th><th>für</th><th class="n">Betrag</th></tr></thead><tbody>${r}
-      <tr class="summe"><td colspan="3">Summe</td><td class="n">${A.euro(erg.summeRechnungen)}</td></tr></tbody></table>
+      <tr class="summe"><td colspan="3">Summe${erg.summeGeplant ? ' (inkl. geplanter Ausgaben)' : ''}</td><td class="n">${A.euro(erg.summeRechnungen + erg.summeGeplant)}</td></tr></tbody></table>
       <h2 style="font-size:12pt;margin-top:6mm">Je Schülerin/Schüler</h2>
       <table><thead><tr><th class="nr">Nr.</th><th>Name</th><th class="n">Eingezahlt</th><th class="n">Kosten</th><th class="n">Rückzahlung</th><th class="n">Nachzahlung</th></tr></thead><tbody>${p}
       <tr class="summe"><td></td><td>Summe</td><td class="n">${A.euro(erg.summeEinzahlungen)}</td><td class="n"></td><td class="n">${A.euro(erg.summeRueckzahlung)}</td><td class="n">${A.euro(erg.summeNachzahlung)}</td></tr></tbody></table>
-      <p>Einzahlungen ${A.euro(erg.summeEinzahlungen)} − Rechnungen ${A.euro(erg.summeRechnungen)} = Kassenstand ${A.euro(erg.kasse)}.
+      ${erg.summeGeplant ? `<p class="hinweis"><b>Vorläufig:</b> enthält geplante Ausgaben von ${A.euro(erg.summeGeplant)}, für die noch keine Rechnung vorliegt. Rück- und Nachzahlungen sind voraussichtliche Werte.</p>` : ''}
+      <p>Einzahlungen ${A.euro(erg.summeEinzahlungen)} − Rechnungen ${A.euro(erg.summeRechnungen)}${erg.summeGeplant ? ` − geplant ${A.euro(erg.summeGeplant)}` : ''} = Kassenstand ${A.euro(erg.kasseErwartet)}.
       Nach Rück- und Nachzahlungen verbleiben <b>${A.euro(erg.rest)}</b> (Rundungsrest, höchstens ${Math.max(erg.personen - 1, 0)} Cent bei ${erg.personen} Personen).</p>
       <div class="stempel"><div><div class="feld"></div>Ort, Datum</div><div><div class="feld"></div>Unterschrift Fahrtleitung</div></div>`;
     return seite('Abrechnung', plan, fahrt, inhalt);
