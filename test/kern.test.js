@@ -338,3 +338,17 @@ test('Krypto-Review: kaputtes PDF-Objekt wird abgelehnt, Sonderzeichen-Passwort 
   assert.ok(ok);
   assert.ok(V.passwortFehler('Abcdefg²#9'));
 });
+
+test('TOTP nach RFC 6238 und Notfallcodes', () => {
+  const T = require('../src/totp');
+  const g = T.base32(Buffer.from('12345678901234567890'));
+  assert.equal(g, 'GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQ');
+  assert.equal(T.code(g, Math.floor(59 / 30)), '287082');
+  assert.equal(T.code(g, Math.floor(1111111109 / 30)), '081804');
+  const ms = 1111111109000;
+  assert.ok(T.pruefe(g, '081804', -1, ms) >= 0);
+  assert.equal(T.pruefe(g, '081804', T.schrittJetzt(ms), ms), -1); // nicht zweimal
+  assert.equal(T.pruefe(g, '000000', -1, ms), -1);
+  const c = T.notfallcodes(); assert.equal(c.length, 10); assert.match(c[0], /^[A-Z2-9]{5}-[A-Z2-9]{5}$/);
+  assert.equal(T.notfallHash(c[0].toLowerCase().replace('-', ' ')), T.notfallHash(c[0]));
+});

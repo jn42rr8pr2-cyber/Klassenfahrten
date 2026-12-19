@@ -20,6 +20,10 @@ Nur die jeweils neueste Version (Releases) erhält Korrekturen.
 - Installer werden in GitHub Actions gebaut (Actions auf Commit-Hashes festgelegt), nur nach
   manueller Freigabe veröffentlicht und mit SHA-256-Prüfsummen versehen. Sie sind nicht code-signiert.
 
+## Zwei-Faktor (ab 0.4.0)
+- TOTP nach RFC 6238 (HMAC-SHA1, 30 s, 6 Ziffern, ±1 Schritt, kein zweimal verwendeter Code), Geheimnis 160 Bit, verschlüsselt in der Planung, nur im Hauptprozess verwendet. Notfallcodes nur als SHA-256. Ab 5 Fehlversuchen steigende Wartezeit.
+- Der zweite Faktor ist eine Zugangssperre der App, kein Teil der Verschlüsselung: Wer Datei und Passwort hat, kann die Datei mit eigener Software ohne Code entschlüsseln.
+
 ## Grenzen (Stand 0.3.8, Krypto-Prüfung 19.12.2026)
 - Nach einer Passwortänderung können ältere Fassungen mit dem alten Passwort bestehen bleiben (Versionsverlauf von iCloud/OneDrive, Sicherungen an früheren Speicherorten).
 - Ein Export-Passwort gilt für alle Exporte: Wer es für eine Datei erhält, kann auch andere Exporte öffnen. Lange Passphrasen erhöhen den Schutz gegen Offline-Raten.
