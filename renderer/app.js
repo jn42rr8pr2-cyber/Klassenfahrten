@@ -20,7 +20,7 @@
     const el = $('#toast'); el.textContent = t; el.hidden = false;
     clearTimeout(toast.t); toast.t = setTimeout(() => { el.hidden = true; }, ms);
   }
-  const fehler = (e) => toast('Fehler: ' + (e.message || e), 5000);
+  const fehler = (e) => { if (e && e.abbruch) return; toast('Fehler: ' + (e.message || e), 5000); };
   const fahrt = () => plan.fahrten.find((f) => f.id === plan.aktiv) || plan.fahrten[0];
   const heuteIso = () => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
   const name = (s) => `${s.nachname}, ${s.vorname}`;
@@ -82,6 +82,23 @@
   window.addEventListener('blur', () => { if (speicherTimer) { clearTimeout(speicherTimer); speichern(); } });
 
   // ---------- Start / Sperre ----------
+  // Sperren (Menü oder automatisch nach 15 Minuten ohne Eingabe): erst speichern, dann Schlüssel im Hauptprozess verwerfen
+  const AUTO_LOCK = 15 * 60 * 1000;
+  let letzteEingabe = Date.now();
+  for (const ev of ['mousedown', 'keydown', 'wheel', 'touchstart', 'mousemove']) document.addEventListener(ev, () => { letzteEingabe = Date.now(); }, { passive: true, capture: true });
+  async function sperrenJetzt(meldung) {
+    if (!plan) return;
+    try { await speichern(); } catch (e) { if (meldung) return; throw e; } // bei Speicherfehler nicht automatisch sperren
+    if (konflikt || speicherTimer) { if (meldung) return; }
+    await api('sperren');
+    plan = null; ohneVerschl = false; $('#main').innerHTML = '';
+    if ($('#dlg').open) $('#dlg').close();
+    document.querySelectorAll('dialog.empf').forEach((d) => { d.close(); d.remove(); });
+    zeigeSperre('passwort', `Datei: ${pfad}`, meldung);
+  }
+  setInterval(() => {
+    if (plan && Date.now() - letzteEingabe > AUTO_LOCK) sperrenJetzt('Automatisch gesperrt nach 15 Minuten ohne Eingabe.').catch(() => {});
+  }, 20000);
   function zeigeSperre(modus, text, fehlertext) {
     sperrModus = modus;
     $('#sperre').hidden = false;
@@ -96,6 +113,8 @@
   function geoeffnet(p, pf) {
     plan = migriere(p); pfad = pf;
     $('#sperre').hidden = true;
+    $('#pw1').value = ''; $('#pw2').value = ''; // Passwort nicht im (versteckten) Feld stehen lassen
+    letzteEingabe = Date.now();
     $('#pfad').textContent = pfad; $('#pfad').title = 'Speicherort: ' + pfad + ' (klicken: im Ordner zeigen)';
     render();
   }
@@ -118,7 +137,7 @@
       const s = await api('start');
       pfad = s.pfad;
       if (s.status === 'geladen') return geoeffnet(s.plan, s.pfad);
-      if (s.status === 'neu') return zeigeSperre('neu', `Es gibt noch keine Planung unter ${s.pfad}. Lege ein Passwort fest (mind. 8 Zeichen). Ohne Passwort kann die Datei nicht geöffnet werden – bitte gut aufbewahren.`);
+      if (s.status === 'neu') return zeigeSperre('neu', `Es gibt noch keine Planung unter ${s.pfad}. Lege ein Passwort fest (${V.PASSWORT_REGEL}). Ohne Passwort kann die Datei nicht geöffnet werden – bitte gut aufbewahren.`);
       zeigeSperre('passwort', `Datei: ${s.pfad}`, s.meldung);
     } catch (e) { zeigeSperre('passwort', '', e.message); }
   }
@@ -126,7 +145,7 @@
     const pw = $('#pw1').value;
     try {
       if (sperrModus === 'neu') {
-        if (pw.length < 8) throw new Error('Das Passwort muss mindestens 8 Zeichen haben.');
+        if (V.passwortFehler(pw)) throw new Error(V.passwortFehler(pw));
         if (pw !== $('#pw2').value) throw new Error('Die Passwörter stimmen nicht überein.');
         const p = V.neuerPlan(); p.aktiv = p.fahrten[0].id;
         const pf = await api('neu-anlegen', pw, p);
@@ -135,6 +154,8 @@
         $('#btnSperrOk').disabled = true;
         const r = await api('entsperren', pw);
         geoeffnet(r.plan, r.pfad);
+        ohneVerschl = false;
+        if (V.passwortFehler(pw)) setTimeout(() => toast(`Hinweis: Das Passwort der Planung erfüllt die neuen Regeln nicht (${V.PASSWORT_REGEL}). Bitte über Datei → „Passwort ändern …“ ändern.`), 800);
       }
     } catch (e) { $('#sperrFehler').hidden = false; $('#sperrFehler').textContent = e.message; }
     finally { $('#btnSperrOk').disabled = false; }
@@ -144,7 +165,7 @@
     try { const r = await api('datei-waehlen'); if (r) { plan = null; zeigeSperre('passwort', `Datei: ${r.pfad}`); } } catch (e) { fehler(e); }
   };
   $('#btnNeueDatei').onclick = async () => {
-    try { const p = await api('neue-datei-ort'); if (p) { plan = null; zeigeSperre('neu', `Neue Planung unter ${p}. Lege ein Passwort fest (mind. 8 Zeichen).`); } } catch (e) { fehler(e); }
+    try { const p = await api('neue-datei-ort'); if (p) { plan = null; zeigeSperre('neu', `Neue Planung unter ${p}. Lege ein Passwort fest (${V.PASSWORT_REGEL}).`); } } catch (e) { fehler(e); }
   };
   $('#pfad').onclick = () => api('show-file', pfad).catch(fehler);
 
@@ -166,7 +187,7 @@
         if (m === 'unter') { const p = await api('speichern-unter', plan); if (p) { pfad = p; $('#pfad').textContent = p; toast('Gespeichert unter ' + p); } }
         if (m === 'oeffnen') $('#btnAndereDatei').click();
         if (m === 'neu') $('#btnNeueDatei').click();
-        if (m === 'sperren') { await api('sperren'); plan = null; $('#main').innerHTML = ''; zeigeSperre('passwort', `Datei: ${pfad}`); }
+        if (m === 'sperren') await sperrenJetzt();
         if (m === 'pw') passwortAendern();
       } catch (err) { fehler(err); }
     };
@@ -178,6 +199,7 @@
       <label>Neues Passwort wiederholen <input name="neu2" type="password"></label>
 `,
     [['Abbrechen'], ['Ändern', 'primary', async (d) => {
+      if (V.passwortFehler(d.neu)) throw new Error(V.passwortFehler(d.neu));
       if (d.neu !== d.neu2) throw new Error('Die neuen Passwörter stimmen nicht überein.');
       await api('passwort-aendern', d.alt, d.neu, plan);
       toast('Passwort geändert. Auf anderen Geräten neu eingeben.');
@@ -186,6 +208,8 @@
 
   // ---------- Dialog ----------
   // knoepfe: [[Text, Klasse?, async fn(formDaten, form)?]] – fn wirft → Dialog bleibt offen
+  // Passwortfelder beim Schließen eines Dialogs leeren
+  $('#dlg').addEventListener('close', () => { $('#dlgForm').querySelectorAll('input[type=password]').forEach((x) => { x.value = ''; }); });
   function dialog(titel, html, knoepfe, init) {
     const form = $('#dlgForm');
     form.onclick = null;
@@ -447,13 +471,13 @@
         ${ski ? '<th>Sportart</th><th>Können</th><th>Größe cm</th><th>Gew. kg</th><th>Schuh</th><th>Kopf cm</th><th title="Ski bzw. Snowboard leihen">Ski/Board</th><th title="Schuhe leihen">Schuhe</th><th title="Stöcke leihen">Stöcke</th><th title="Helm leihen">Helm</th>' : ''}
         <th title="vegetarisch">veget.</th><th>vegan</th><th>Essen (Hinweise)</th><th></th></tr></thead><tbody>${zeilen}</tbody></table></div>`
         : '<p class="muted">Noch keine Schülerinnen und Schüler. Lege sie einzeln an oder lies eine Excel-/CSV-Liste ein (Spalten z. B. „Nachname“, „Vorname“, „Klasse“, „Geburtsdatum“ oder „Name“ im Format „Nachname, Vorname“).</p>'}
-      <p class="muted small" style="margin-top:10px">Nur die Daten erfassen, die für die Fahrt nötig sind. Gesundheitsdaten (Allergien, Medikamente) gehören nicht in dieses Programm, auch nicht in „Essen (Hinweise)“: dort nur Essgewohnheiten (z. B. kein Schweinefleisch).</p>
+      <p class="muted small" style="margin-top:10px">Nur die Daten erfassen, die für die Fahrt nötig sind.</p>
     </div>`;
   }
   $('#main').addEventListener('change', (e) => {
     if (e.target.id === 'filterTn') { filterTn = e.target.value; render(); }
     if (e.target.id === 'skiSpalten') { skiSpalten = e.target.checked; render(); }
-    if (e.target.id === 'exportVerschl') { plan.exportVerschluesseln = e.target.checked; geaendert(); render(); }
+    if (e.target.id === 'exportVerschl') ohneVerschl = !e.target.checked;
   });
 
   function neuerSchueler(d) {
@@ -715,9 +739,51 @@
       <div class="small">${v ? `Vorlage: <b>${esc(v.name)}</b> <button class="mini" data-a="vorlage" data-art="${art}">andere wählen</button>` : '<span class="warn">Noch keine Vorlage hinterlegt.</span>'}</div>${warn ? `<div class="warn small">${esc(warn)}</div>` : ''}</div>
       ${v ? `<button class="primary" data-a="excel" data-art="${art}" ${tn.length ? '' : 'disabled'}>Excel …</button>` : `<button class="primary" data-a="vorlage" data-art="${art}">Vorlage wählen …</button>`}</div>`;
   }
-  // Export-Passwort (eigenes, in der Planung gespeichert); Haken aus oder kein Passwort = unverschlüsselt
-  const verschl = () => (plan.exportVerschluesseln !== false && plan.exportPasswort ? plan.exportPasswort : '');
-  const gespeichertToast = (art) => toast(`${art} gespeichert${verschl() ? ' (mit Export-Passwort verschlüsselt)' : ' (unverschlüsselt)'}.`);
+  // Export-Passwort (eigenes, in der Planung gespeichert). Ohne Passwort keine Exporte.
+  // Der Haken „verschlüsseln“ gilt nur für den nächsten Export und springt danach wieder auf an.
+  let ohneVerschl = false, letzterVerschl = true;
+  function brauchtExportPw() {
+    if (!plan.exportPasswort) {
+      setTimeout(() => AKTIONEN.exportPw(), 0);
+      throw new Error('Bitte zuerst ein Export-Passwort festlegen (Reiter PDF-Export).');
+    }
+  }
+  function hakenZurueck() { ohneVerschl = false; const cb = $('#exportVerschl'); if (cb) cb.checked = true; }
+  let letzterExport = null;
+  const abbruch = () => Object.assign(new Error('Export abgebrochen.'), { abbruch: true });
+  // Unverschlüsselter Export: Empfänger abfragen (eigenes Dialogfenster, da oft aus einem anderen Dialog heraus)
+  function empfaengerFragen(titel) {
+    return new Promise((ok) => {
+      const d = document.createElement('dialog'); d.className = 'empf';
+      d.innerHTML = `<form method="dialog"><h2>Unverschlüsselter Export</h2>
+        <p><b>${esc(titel)}</b> wird ohne Passwort gespeichert.</p>
+        <div class="warnbox small"><b>Datenminimierung (Art. 5 DSGVO):</b> Nur die Daten weitergeben, die der Empfänger wirklich braucht, nur auf dem vorgesehenen Weg (z. B. Dienst-E-Mail, Portal des Veranstalters) und die Datei danach löschen – auch im Download-Ordner.</div>
+        <label>An wen geht die Datei? <input name="emp" required maxlength="120" placeholder="z. B. Skiverleih, Klühspies, Schulleitung"></label>
+        <div class="dlgbtn"><button value="" type="button" data-x="0">Abbrechen</button><button value="ok" class="primary" data-x="1">Unverschlüsselt speichern</button></div></form>`;
+      document.body.appendChild(d);
+      const fertig = (v) => { d.close(); d.remove(); ok(v); };
+      d.querySelector('[data-x="0"]').onclick = () => fertig('');
+      d.querySelector('form').onsubmit = (e) => { e.preventDefault(); const v = d.querySelector('input').value.trim(); if (v) fertig(v); };
+      d.addEventListener('cancel', (e) => { e.preventDefault(); fertig(''); });
+      d.showModal(); d.querySelector('input').focus();
+    });
+  }
+  async function verschl(titel) {
+    brauchtExportPw();
+    if (!ohneVerschl) { letzterExport = { titel, verschluesselt: true }; return plan.exportPasswort; }
+    hakenZurueck();
+    const empfaenger = await empfaengerFragen(titel);
+    if (!empfaenger) throw abbruch();
+    letzterExport = { titel, verschluesselt: false, empfaenger };
+    return { unverschluesselt: true, empfaenger };
+  }
+  // Nach erfolgreichem Speichern: im Exportprotokoll der Planung vermerken
+  function gespeichertToast(art) {
+    const x = letzterExport || { titel: art, verschluesselt: true };
+    plan.exportProtokoll = [{ zeit: new Date().toISOString().slice(0, 16).replace('T', ' '), titel: x.titel, verschluesselt: x.verschluesselt, empfaenger: x.empfaenger || '' }, ...(plan.exportProtokoll || [])].slice(0, 300);
+    letzterExport = null; geaendert();
+    toast(`${art} gespeichert${x.verschluesselt ? ' (mit Export-Passwort verschlüsselt)' : ` (unverschlüsselt, an ${x.empfaenger})`}.`);
+  }
   function exporte() {
     const f = fahrt();
     const tn = A.teilnehmende(f);
@@ -728,16 +794,16 @@
     return `<div class="card form" style="max-width:820px">
       <h2>PDF-Export</h2>
       <p class="muted small">Enthalten sind alle ${tn.length} Schülerinnen und Schüler mit „fährt mit“, alphabetisch. Nur an die vorgesehenen Stellen geben und nach der Fahrt löschen.</p>
-      <div class="io"><div><b>Export-Passwort</b><div class="muted small">Eigenes Passwort für PDF- und Excel-Exporte (nicht das Passwort der Planung). CSV bleibt unverschlüsselt. Für Verleih, Veranstalter usw. den Haken vorher entfernen.</div>
-        ${plan.exportVerschluesseln !== false && !plan.exportPasswort ? '<div class="warn small">Noch kein Export-Passwort festgelegt – Exporte sind unverschlüsselt.</div>' : ''}</div>
-        <div><label class="check"><input type="checkbox" id="exportVerschl" ${plan.exportVerschluesseln !== false ? 'checked' : ''}> verschlüsseln</label>
+      <div class="io"><div><b>Export-Passwort</b><div class="muted small">Eigenes Passwort für PDF- und Excel-Exporte (nicht das Passwort der Planung), ${V.PASSWORT_REGEL}. Für Verleih, Veranstalter usw. den Haken entfernen – das gilt nur für den nächsten Export. CSV lässt sich nicht verschlüsseln und geht nur mit entferntem Haken.</div>
+        ${!plan.exportPasswort ? '<div class="warn small">Noch kein Export-Passwort festgelegt – ohne Passwort sind keine Exporte möglich.</div>' : ''}</div>
+        <div><label class="check" title="Gilt nur für den nächsten Export, danach wieder an"><input type="checkbox" id="exportVerschl" ${ohneVerschl ? '' : 'checked'}> verschlüsseln</label>
         <button class="mini" data-a="exportPw">${plan.exportPasswort ? 'Passwort ändern …' : 'Passwort festlegen …'}</button></div></div>
       ${zeile('pdfTn', 'Teilnehmerliste für die Schulleitung', 'Name, Vorname, Klasse, Geburtsdatum; Eckdaten der Fahrt; Felder für Stempel und Unterschrift.', ohneGeb ? `${ohneGeb} ohne Geburtsdatum.` : '')}
       ${zeile('pdfVers', 'Teilnehmerdaten für die Reiseversicherung', 'Name, Vorname, Geburtsdatum, Geschlecht; Begleitpersonen; Versicherung und Buchungsnummer.', ohneGeb ? `${ohneGeb} ohne Geburtsdatum.` : '')}
       ${ski ? zeile('pdfSki', 'Teilnehmerdaten für den Skiverleih', 'Sportart, Können, Größe, Gewicht, Schuhgröße, Kopfumfang, Leihmaterial (mit Summen).', ohneSki ? `${ohneSki} mit unvollständigen Skidaten.` : '') : ''}
       ${ski ? vorlageZeile('ski', 'Excel-Liste für den Skiverleih', 'Füllt die Excel-Vorlage des Verleihs (Name, Vorname, Gewicht, Größe, Können L/A/S, Alter, Material AC/SB, Schuhgröße, Helm).', ohneSki ? `${ohneSki} mit unvollständigen Skidaten.` : '') : ''}
       ${vorlageZeile('tn', 'Teilnehmerliste des Veranstalters (Excel)', 'Füllt z. B. die Klühspies-Vorlage: Kopfdaten (Schule, Fahrtleitung, Unterkunft, Skipässe, Vorgangsnummer), Begleitpersonen und SuS mit Geschlecht und Geburtsdatum.', [ohneGeb ? `${ohneGeb} SuS ohne Geburtsdatum.` : '', begleitPersonen(f).length ? '' : 'Keine Begleitpersonen (Reiter A1-Bescheinigung bzw. Feld „Begleitpersonen“).'].filter(Boolean).join(' '))}
-      <div class="io"><div><b>Rückzahlungsliste (CSV)</b><div class="muted small">Schüler/in, IBAN, Kontoinhaber/in, Rückzahlungsbetrag und Verwendungszweck – alle mit Rückzahlung, z. B. für Sammelüberweisungen. Wer über ein Amt läuft, steht mit dem Amt in der Liste.</div></div><button class="primary" data-a="rueckCsv" ${tn.length ? '' : 'disabled'}>CSV …</button></div>
+      <div class="io"><div><b>Rückzahlungsliste (Excel oder CSV)</b><div class="muted small">Schüler/in, IBAN, Kontoinhaber/in, Rückzahlungsbetrag und Verwendungszweck – alle mit Rückzahlung, z. B. für Sammelüberweisungen. Wer über ein Amt läuft, steht mit dem Amt in der Liste.</div></div><div style="display:flex;gap:6px"><button class="primary" data-a="rueckXlsx" ${tn.length ? '' : 'disabled'}>Excel …</button><button data-a="rueckCsv" ${tn.length ? '' : 'disabled'}>CSV …</button></div></div>
       <div class="io"><div><b>Abrechnungsbrief an die Eltern</b><div class="muted small">Je Schüler/in eine Seite: Kostenaufstellung, eingezahlter Betrag, Rück- oder Nachzahlung. Text passt sich an: Überweisung auf die hinterlegte IBAN, Bitte um Bankverbindung, Amt oder Nachzahlung aufs Schulkonto.</div></div><button class="primary" data-a="elternbrief" ${tn.length ? '' : 'disabled'}>PDF …</button></div>
       <div class="io"><div><b>Genehmigungsschreiben der Schulleitung</b><div class="muted small">Schreiben „Genehmigung der ${esc(f.name)} zur Vorlage beim Skigebiet/Veranstalter“ mit Klassen, Zeitraum, Ziel, Unterkunft und Betreuern, Feld für Unterschrift und Stempel.</div></div><button class="primary" data-a="genehmigung">PDF …</button></div>
       ${ski ? `<div class="io"><div><b>Teilnehmerliste nach Sportart</b><div class="muted small">Name, Klasse, Können und Notizspalte, z. B. für die Einteilung in Ski- und Snowboardgruppen. Ski: ${tn.filter((s) => s.sportart === 'Ski').length}, Snowboard: ${tn.filter((s) => s.sportart === 'Snowboard').length}${tn.filter((s) => !s.sportart).length ? `, ohne Angabe: ${tn.filter((s) => !s.sportart).length}` : ''}.</div></div>
@@ -753,7 +819,7 @@
     const html = { pdfZi: () => P.zimmer(plan, f), pdfEssen: () => P.verpflegung(plan, f), pdfSport: () => P.sportarten(plan, f, ($('#sportWahl') || {}).value || ''), pdfTn: () => P.teilnehmerliste(plan, f), pdfVers: () => P.versicherung(plan, f), pdfSki: () => P.skimaterial(plan, f), pdfAbr: () => P.abrechnung(plan, f, A.berechne(f), A) }[art]();
     const sw = ($('#sportWahl') || {}).value;
     const titel = { pdfEssen: 'Verpflegung', pdfZi: 'Zimmeraufteilung', pdfSport: sw && sw !== 'ohne' ? `Teilnehmerliste ${sw}` : 'Teilnehmerliste Sportart', pdfTn: 'Teilnehmerliste', pdfVers: 'Reiseversicherung', pdfSki: 'Skimaterial', pdfAbr: 'Abrechnung' }[art];
-    const datei = await api('export-pdf', html, dateiname(titel), verschl());
+    const datei = await api('export-pdf', html, dateiname(titel), await verschl(titel));
     if (datei) { gespeichertToast('PDF'); api('show-file', datei).catch(() => {}); }
   }
 
@@ -818,7 +884,7 @@
         schueler: tn.map((s) => ({ nachname: s.nachname || '', vorname: s.vorname || '', geschlecht: ['m', 'w'].includes(s.geschlecht) ? s.geschlecht : '', geburtsdatum: s.geburtsdatum || '' }))
       };
     }
-    const datei = await api('excel-export', art, v.daten, daten, dateiname(titel), verschl());
+    const datei = await api('excel-export', art, v.daten, daten, dateiname(titel), await verschl(titel));
     if (datei) { gespeichertToast('Excel'); api('show-file', datei).catch(() => {}); }
   }
 
@@ -841,17 +907,26 @@
   }
   // CSV-Zelle: Semikolon-getrennt, Formeln unschädlich machen (=, +, -, @ am Anfang)
   const csvZelle = (v) => { let t = String(v ?? ''); if (/^[=+\-@\t\r]/.test(t)) t = "'" + t; return /[;"\n]/.test(t) ? `"${t.replace(/"/g, '""')}"` : t; };
-  async function rueckCsv() {
+  async function rueckCsv(alsExcel) {
     const f = fahrt();
     const erg = A.berechne(f);
     const liste = [...erg.liste].filter((z) => z.rueckzahlungCent > 0).sort((a, b) => sortName(a.schueler, b.schueler));
     if (!liste.length) throw new Error('Es gibt keine Rückzahlungen.');
     const kopf = ['Nachname', 'Vorname', 'IBAN', 'Kontoinhaber', 'Rückzahlung', 'Verwendungszweck', 'Amt'];
     const zeilen = liste.map((z) => { const s = z.schueler; return [s.nachname, s.vorname, s.amt ? '' : A.ibanFormat(s.iban || ''), s.amt ? '' : (s.kontoinhaber || ''), A.euro(z.rueckzahlungCent, true), `Rückzahlung ${f.name} ${s.vorname} ${s.nachname}`.trim(), s.amt ? (s.amtName || 'Amt') : '']; });
-    const text = [kopf, ...zeilen].map((z) => z.map(csvZelle).join(';')).join('\r\n') + '\r\n';
     const ohne = liste.filter((z) => !z.schueler.amt && !A.ibanOk(z.schueler.iban || '')).length;
-    const datei = await api('export-csv', text, dateiname('Rückzahlungen'));
-    if (datei) { toast(`CSV gespeichert (${liste.length} Rückzahlungen${ohne ? `, ${ohne} ohne gültige IBAN` : ''}).`); api('show-file', datei).catch(() => {}); }
+    if (alsExcel) {
+      const daten = liste.map((z, i) => { const s = z.schueler; return [s.nachname, s.vorname, zeilen[i][2], zeilen[i][3], z.rueckzahlungCent / 100, zeilen[i][5], zeilen[i][6]]; });
+      const datei = await api('export-xlsx', 'Rückzahlungen', [kopf, ...daten], dateiname('Rückzahlungen'), await verschl('Rückzahlungsliste (Excel)'));
+      if (datei) { gespeichertToast(`Excel (${liste.length} Rückzahlungen${ohne ? `, ${ohne} ohne gültige IBAN` : ''})`); api('show-file', datei).catch(() => {}); }
+      return;
+    }
+    const text = [kopf, ...zeilen].map((z) => z.map(csvZelle).join(';')).join('\r\n') + '\r\n';
+    brauchtExportPw();
+    if (!ohneVerschl) throw new Error('CSV-Dateien lassen sich nicht verschlüsseln. Für diesen Export den Haken „verschlüsseln“ entfernen oder „Excel …“ nehmen.');
+    const freigabe = await verschl('Rückzahlungsliste (CSV)');
+    const datei = await api('export-csv', text, dateiname('Rückzahlungen'), freigabe);
+    if (datei) { gespeichertToast(`CSV (${liste.length} Rückzahlungen${ohne ? `, ${ohne} ohne gültige IBAN` : ''}).`); api('show-file', datei).catch(() => {}); }
   }
   function elternbrief() {
     const f = fahrt();
@@ -875,7 +950,7 @@
         const posten = [{ titel: x.gemeinsam, cent: z.kostenCent - extra.reduce((a, p) => a + p.cent, 0) }, ...extra];
         return { schueler: z.schueler, posten, kostenCent: z.kostenCent, einzahlungCent: z.einzahlungCent, rueckzahlungCent: z.rueckzahlungCent };
       });
-      const datei = await api('export-pdf', P.elternbriefe(plan, f, briefe, { ...x, vorlaeufig: geplant }, A), dateiname('Abrechnung Eltern'), verschl());
+      const datei = await api('export-pdf', P.elternbriefe(plan, f, briefe, { ...x, vorlaeufig: geplant }, A), dateiname('Abrechnung Eltern'), await verschl('Abrechnungsbriefe an die Eltern'));
       if (datei) { gespeichertToast('PDF'); api('show-file', datei).catch(() => {}); }
     }]]);
   }
@@ -899,7 +974,7 @@
     [['Abbrechen'], ['PDF erzeugen', 'primary', async (x) => {
       f.genehmigung = { titel: x.titel, untertitel: x.untertitel, gruppe: x.gruppe, betreuer: x.betreuer };
       geaendert();
-      const datei = await api('export-pdf', P.genehmigung(plan, f, { ...x }), dateiname('Genehmigung'), verschl());
+      const datei = await api('export-pdf', P.genehmigung(plan, f, { ...x }), dateiname('Genehmigung'), await verschl('Genehmigungsschreiben'));
       if (datei) { gespeichertToast('PDF'); api('show-file', datei).catch(() => {}); }
     }]]);
   }
@@ -960,7 +1035,7 @@
     </div>
     <div class="toolbar"><h2 style="margin:0">Lehrkräfte und Begleitpersonen <span class="muted small">(für alle Fahrten gespeichert)</span></h2><div class="spacer"></div><button class="primary" data-a="lkNeu">+ Person</button></div>
     ${personen || '<p class="muted">Noch keine Personen. Lege dich und deine Begleitpersonen an.</p>'}
-    <p class="muted small">Formular: Anzeige zur Entsendung (A1-Bescheinigung) für EU/EWR/Schweiz, DLZP Schleswig-Holstein, Stand 06/2026. Sozialversicherungsnummer und Anschrift werden nur verschlüsselt in der Planungsdatei gespeichert; das erzeugte PDF ist unverschlüsselt.</p>`;
+    <p class="muted small">Formular: Anzeige zur Entsendung (A1-Bescheinigung) für EU/EWR/Schweiz, DLZP Schleswig-Holstein, Stand 06/2026. Sozialversicherungsnummer und Anschrift werden nur verschlüsselt in der Planungsdatei gespeichert; das erzeugte PDF wird mit dem Export-Passwort verschlüsselt.</p>`;
   }
   async function a1Pdf(p) {
     const f = fahrt();
@@ -970,7 +1045,7 @@
       const h = new Date();
       const ortDatum = `${d.ort || ''}${d.ort ? ', ' : ''}${String(h.getDate()).padStart(2, '0')}.${String(h.getMonth() + 1).padStart(2, '0')}.${h.getFullYear()}`;
       const einsatz = { ...f.a1.einsatz, bezeichnung: f.a1.einsatz.bezeichnung || f.unterkunft || '' };
-      const datei = await api('a1-pdf', { dst: d, person: p, fahrt: { von: f.von || '', bis: f.bis || '' }, einsatz, ortDatum }, `A1 ${p.name} ${p.vorname} ${f.name}${f.von ? ' ' + f.von.slice(0, 4) : ''}`, verschl());
+      const datei = await api('a1-pdf', { dst: d, person: p, fahrt: { von: f.von || '', bis: f.bis || '' }, einsatz, ortDatum }, `A1 ${p.name} ${p.vorname} ${f.name}${f.von ? ' ' + f.von.slice(0, 4) : ''}`, await verschl(`A1-Bescheinigung ${p.vorname} ${p.name}`));
       if (datei) { gespeichertToast('A1-Antrag'); api('show-file', datei).catch(() => {}); }
     };
     if (!fehlt.length) return los();
@@ -987,7 +1062,7 @@
         <li>Die Planung liegt nur in <b>einer verschlüsselten Datei</b> (AES-256-GCM, Schlüssel aus deinem Passwort mit scrypt). Ohne Passwort ist sie nicht lesbar, auch nicht in iCloud.</li>
         <li>Das Programm baut <b>keine Internetverbindung</b> auf. Daten verlassen den Rechner nur als PDF, die du selbst speicherst.</li>
         <li>Das Passwort wird bei jedem Start abgefragt und nirgends gespeichert. Beim Verlassen des Rechners „Datei → Jetzt sperren“ nutzen.</li>
-        <li>Nur erforderliche Daten erfassen (Datenminimierung, Art. 5 DSGVO). Keine Gesundheitsdaten.</li>
+        <li>Nur erforderliche Daten erfassen (Datenminimierung, Art. 5 DSGVO).</li>
         <li>Nach Abschluss der Fahrt und der Abrechnung die Daten löschen. Aufbewahrungsfristen für die Abrechnung (Schulverwaltung) beachten: dafür genügt das Abrechnungs-PDF.</li>
         <li>Geräteübergreifend: Datei in iCloud Drive (oder einen anderen synchronisierten Ordner) legen. Änderungen anderer Geräte werden automatisch geladen; überschrieben wird nie ungefragt.</li>
         <li>Eine Sicherung der vorigen Fassung liegt im Programmordner unter „Sicherungen“ (ebenfalls verschlüsselt), nicht neben der Datei.</li>
@@ -997,6 +1072,10 @@
       <div class="io"><div><b>Bankdaten löschen</b><div class="muted small">IBAN, Kontoinhaber und Amt aller SuS dieser Fahrt löschen (nach erfolgter Rückzahlung).</div></div><button class="danger" data-a="loeschIban">Löschen …</button></div>
       <div class="io"><div><b>Belege entfernen</b><div class="muted small">${belege} hochgeladene Belegdateien aus der Planung entfernen (Rechnungen bleiben).</div></div><button class="danger" data-a="loeschBelege" ${belege ? '' : 'disabled'}>Entfernen …</button></div>
       <div class="io"><div><b>Fahrt „${esc(f.name)}“ zurücksetzen</b><div class="muted small">Alle Schüler-, Abrechnungs- und Checklistendaten dieser Fahrt löschen und mit der leeren Vorlage neu beginnen.</div></div><button class="danger" data-a="loeschFahrt">Zurücksetzen …</button></div>
+      <h3 style="margin-top:16px">Exportprotokoll</h3>
+      ${(plan.exportProtokoll || []).length ? `<div class="tabwrap" style="max-height:260px"><table><thead><tr><th>Zeitpunkt</th><th>Export</th><th>Schutz</th><th>Empfänger</th></tr></thead><tbody>
+        ${plan.exportProtokoll.map((x) => `<tr><td>${esc(x.zeit)}</td><td>${esc(x.titel || '')}</td><td>${x.verschluesselt ? 'verschlüsselt' : '<b>unverschlüsselt</b>'}</td><td>${esc(x.empfaenger || '')}</td></tr>`).join('')}
+      </tbody></table></div><button class="mini" data-a="protokollLeeren" style="margin-top:6px">Protokoll leeren …</button>` : '<p class="muted small">Noch keine Exporte.</p>'}
     </div>`;
   }
 
@@ -1026,7 +1105,7 @@
     }),
     a1Mit: (b, p) => { const ids = fahrt().a1.personIds; const i = ids.indexOf(p.id); if (i >= 0) ids.splice(i, 1); else ids.push(p.id); geaendert(); render(); },
     a1Pdf: (b, p) => a1Pdf(p),
-    vorlage: (b) => vorlageWaehlen(b.dataset.art), excel: (b) => excelExport(b.dataset.art), genehmigung: () => genehmigung(), elternbrief: () => elternbrief(), rueckCsv: () => rueckCsv(),
+    vorlage: (b) => vorlageWaehlen(b.dataset.art), excel: (b) => excelExport(b.dataset.art), genehmigung: () => genehmigung(), elternbrief: () => elternbrief(), rueckCsv: () => rueckCsv(false), rueckXlsx: () => rueckCsv(true),
     checkNeu: () => {
       const t = $('#neuerSchritt').value.trim(); if (!t) return $('#neuerSchritt').focus();
       fahrt().checkliste.push({ id: V.neueId('c'), text: t, ebene: 0, erledigt: false, erledigtAm: '', faellig: '', notiz: '' });
@@ -1056,20 +1135,27 @@
     rechSus: (b, x) => rechSus(x),
     rechLoeschen: (b, x) => bestaetige('Rechnung löschen', `„${esc(x.titel || 'ohne Titel')}“ ${x.beleg ? 'samt Beleg ' : ''}löschen?`, 'Löschen', () => { fahrt().rechnungen.splice(fahrt().rechnungen.indexOf(x), 1); geaendert(); render(); }),
     belegLaden: async (b, x) => { const r = await api('beleg-laden'); if (r) { x.beleg = r; if (!x.titel) x.titel = r.name.replace(/\.[^.]+$/, ''); geaendert(); render(); } },
-    belegSpeichern: async (b, x) => { const f = await api('beleg-speichern', x.beleg); if (f) api('show-file', f).catch(() => {}); },
+    belegSpeichern: async (b, x) => {
+      // PDF-Belege werden mit dem Export-Passwort verschlüsselt, andere (Bilder) nur nach Empfängerabfrage unverschlüsselt
+      const istPdf = /\.pdf$/i.test(x.beleg.name || '') || /^JVBERi0/.test(x.beleg.daten || '');
+      if (!istPdf) ohneVerschl = true;
+      const pw = await verschl(`Beleg „${x.beleg.name}“`);
+      const f = await api('beleg-speichern', x.beleg, pw);
+      if (f) { gespeichertToast('Beleg'); api('show-file', f).catch(() => {}); }
+    },
     belegWeg: (b, x) => bestaetige('Beleg entfernen', `Beleg „${esc(x.beleg.name)}“ entfernen?`, 'Entfernen', () => { x.beleg = null; geaendert(); render(); }),
     pdfTn: () => pdf('pdfTn'), pdfVers: () => pdf('pdfVers'), pdfSki: () => pdf('pdfSki'), pdfAbr: () => pdf('pdfAbr'), pdfZi: () => pdf('pdfZi'), pdfEssen: () => pdf('pdfEssen'), pdfSport: () => pdf('pdfSport'),
     exportPw: () => dialog('Export-Passwort', `<p class="muted small">Mit diesem Passwort werden PDF- und Excel-Exporte geschützt. Es wird verschlüsselt in der Planung gespeichert und ist unabhängig vom Passwort der Planung.</p>
       <label>Neues Export-Passwort <input type="password" name="a" autocomplete="new-password"></label>
       <label>Wiederholen <input type="password" name="b" autocomplete="new-password"></label>`,
-    [['Abbrechen'], ...(plan.exportPasswort ? [['Entfernen', 'danger', () => { delete plan.exportPasswort; geaendert(); render(); toast('Export-Passwort entfernt – Exporte sind unverschlüsselt.'); }]] : []),
+    [['Abbrechen'],
       ['Speichern', 'primary', (d) => {
-        if (d.a.length < 6) throw new Error('Mindestens 6 Zeichen.');
-        if (d.a.length > 128) throw new Error('Höchstens 128 Zeichen.');
+        if (V.passwortFehler(d.a)) throw new Error(V.passwortFehler(d.a));
         if (d.a !== d.b) throw new Error('Die Passwörter stimmen nicht überein.');
-        plan.exportPasswort = d.a; plan.exportVerschluesseln = true; geaendert(); render(); toast('Export-Passwort gespeichert.');
+        plan.exportPasswort = d.a; delete plan.exportVerschluesseln; geaendert(); render(); toast('Export-Passwort gespeichert.');
       }]]),
     loeschSpaeter: () => { const d = new Date(); d.setDate(d.getDate() + 30); fahrt().loeschErinnerung = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; geaendert(); render(); },
+    protokollLeeren: () => bestaetige('Exportprotokoll leeren', 'Alle Einträge des Exportprotokolls löschen?', 'Leeren', () => { plan.exportProtokoll = []; geaendert(); render(); }),
     loeschIban: () => bestaetige('Bankdaten löschen', 'IBAN, Kontoinhaber und Amt aller SuS dieser Fahrt löschen?', 'Löschen', () => {
       for (const s of fahrt().schueler) { delete s.iban; delete s.kontoinhaber; delete s.amt; delete s.amtName; }
       geaendert(); render(); toast('Bankdaten gelöscht.');

@@ -319,3 +319,22 @@ test('Exporte mit Export-Passwort verschlüsseln', async () => {
   assert.ok(!x.includes(Buffer.from('Muster')));
   assert.throws(() => EK.excel(Buffer.from('x'), ''));
 });
+
+test('Passwortregeln', () => {
+  assert.ok(V.passwortFehler('geheim123'));
+  assert.ok(V.passwortFehler('Geheim123'));
+  assert.ok(V.passwortFehler('Gehe1m!x')); // 8 Zeichen
+  assert.equal(V.passwortFehler('Geheim12!'), '');
+  assert.equal(V.passwortFehler('Äpfel 9#x'), '');
+});
+
+test('Krypto-Review: kaputtes PDF-Objekt wird abgelehnt, Sonderzeichen-Passwort abgelehnt', async () => {
+  const EK = require('../src/exportkrypto');
+  const { PDFDocument } = require('pdf-lib');
+  const d = await PDFDocument.create(); d.addPage();
+  let b = Buffer.from(await d.save({ useObjectStreams: false })).toString('latin1');
+  b = b.replace(/xref[\s\S]*$/, '') + '99 0 obj\n<< /Foo (SECRETRAW) /Bar [1 2 >>\nendobj\n';
+  const ok = await EK.pdf(Buffer.from(b, 'latin1'), 'Export99!').then((x) => !x.includes(Buffer.from('SECRETRAW')), () => true);
+  assert.ok(ok);
+  assert.ok(V.passwortFehler('Abcdefg²#9'));
+});

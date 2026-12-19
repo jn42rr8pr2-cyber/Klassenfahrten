@@ -58,6 +58,7 @@ const planPfad = () => einst().pfad || path.join(app.getPath('downloads'), STAND
 
 // ---------- Speichern / Laden ----------
 let sk = null;          // abgeleiteter Schlüssel der offenen Datei
+const pruefeRegel = (pw) => { const f = require('./src/vorlagen').passwortFehler(pw); if (f) throw new Error(f); };
 const MAX_PLAN = 300e6;
 
 // Geräteübergreifend (z. B. iCloud): Prüfsumme der Fassung, die dieses Fenster zuletzt gelesen
@@ -129,7 +130,7 @@ handle('entsperren', async (pw) => ({ plan: lies(planPfad(), pw), pfad: planPfad
 
 // Neue Datei am aktuellen Speicherort anlegen (nur wenn dort noch keine liegt)
 handle('neu-anlegen', async (pw, plan) => {
-  if (String(pw).length < 8) throw new Error('Das Passwort muss mindestens 8 Zeichen haben.');
+  pruefeRegel(pw);
   if (fs.existsSync(planPfad())) throw new Error('Am Speicherort liegt bereits eine Datei.');
   sk = K.neuerSchluessel(pw); stand = null;
   schreibe(planPfad(), plan);
@@ -189,10 +190,11 @@ handle('neue-datei-ort', async () => {
 });
 
 handle('passwort-aendern', async (alt, neu, plan) => {
-  if (String(neu).length < 8) throw new Error('Das neue Passwort muss mindestens 8 Zeichen haben.');
+  pruefeRegel(neu);
   K.entschluesseln(fs.readFileSync(planPfad()), alt);   // prüft das alte Passwort
+  const altSk = sk;
   sk = K.neuerSchluessel(neu);
-  schreibe(planPfad(), plan);
+  try { schreibe(planPfad(), plan); } catch (e) { sk = altSk; throw e; } // bei Fehler gilt weiter das alte Passwort
   sicherungskopie(planPfad(), fs.readFileSync(planPfad()), true); // Kopie mit altem Passwort ersetzen
   fs.rmSync(sicherungsPfad(planPfad()) + '.bak', { force: true });  // Sicherung mit altem Passwort entfernen
   return true;
@@ -238,21 +240,31 @@ handle('beleg-laden', async () => {
 const gespeichert = new Set();
 const merke = (f) => { if (f) gespeichert.add(f); return f; };
 
-handle('beleg-speichern', async (beleg) => {
+handle('beleg-speichern', async (beleg, exportPw) => {
   const name = path.basename(String(beleg && beleg.name || 'Beleg')).replace(/[\\/:*?"<>|]/g, '_');
+  const daten = Buffer.from(String(beleg.daten || ''), 'base64');
+  const istPdf = daten.subarray(0, 5).toString('latin1') === '%PDF-';
+  const frei = !!(exportPw && typeof exportPw === 'object' && exportPw.unverschluesselt);
+  if (!frei && !istPdf) throw new Error('Nur PDF-Belege lassen sich verschlüsseln.');
+  const inhalt = await schuetze('pdf', daten, exportPw).catch((e) => { throw new Error(frei ? e.message : 'Der Beleg ließ sich nicht verschlüsseln (evtl. schon geschützt): ' + e.message); });
   const r = await dialog.showSaveDialog(win, { title: 'Beleg speichern', defaultPath: path.join(app.getPath('downloads'), name) });
   if (r.canceled || !r.filePath) return null;
-  fs.writeFileSync(r.filePath, Buffer.from(String(beleg.daten || ''), 'base64'));
+  fs.writeFileSync(r.filePath, inhalt);
   return merke(r.filePath);
 });
 
 // ---------- PDF ----------
 const EK = () => require('./src/exportkrypto');
 // Export-Passwort: eigenes Passwort aus der (verschlüsselten) Planung; leer = Export unverschlüsselt.
+// Unverschlüsselt nur mit ausdrücklicher Freigabe samt Empfänger (wird auch hier im Hauptprozess geprüft).
 const schuetze = async (art, buf, exportPw) => {
-  if (exportPw === undefined || exportPw === null || exportPw === '') return buf;
+  if (exportPw && typeof exportPw === 'object' && exportPw.unverschluesselt === true) {
+    if (!String(exportPw.empfaenger || '').trim()) throw new Error('Für einen unverschlüsselten Export fehlt der Empfänger.');
+    return buf;
+  }
+  if (typeof exportPw !== 'string' || !exportPw) throw new Error('Kein Export-Passwort – Export nicht möglich.');
   const pw = String(exportPw);
-  if (pw.length < 6 || pw.length > 128) throw new Error('Das Export-Passwort muss 6 bis 128 Zeichen haben.');
+  pruefeRegel(pw);
   return art === 'pdf' ? EK().pdf(buf, pw) : EK().excel(buf, pw);
 };
 handle('export-pdf', async (html, baseName, verschl) => {
@@ -337,8 +349,34 @@ handle('excel-export', async (art, vorlage, daten, baseName, verschl) => {
   return merke(r.filePath);
 });
 
+// ---------- Einfache Excel-Tabelle (z. B. Rückzahlungsliste) ----------
+handle('export-xlsx', async (blatt, zeilen, baseName, exportPw) => {
+  if (!Array.isArray(zeilen) || zeilen.length > 5000) throw new Error('Ungültige Tabelle.');
+  const aoa = zeilen.map((z) => (Array.isArray(z) ? z.slice(0, 50) : []).map((v) => {
+    if (typeof v === 'number' && Number.isFinite(v)) return v;
+    const t = typeof v === 'string' ? v.slice(0, 500) : '';
+    return /^[=+\-@\t\r]/.test(t) ? "'" + t : t; // keine Formeln einschleusen
+  }));
+  const X = require('xlsx');
+  const ws = X.utils.aoa_to_sheet(aoa);
+  for (let r = 1; r < aoa.length; r++) { const c = ws[X.utils.encode_cell({ r, c: 4 })]; if (c && c.t === 'n') c.z = '#,##0.00 "€"'; }
+  ws['!cols'] = [18, 16, 28, 24, 14, 40, 20].map((wch) => ({ wch }));
+  const wb = X.utils.book_new(); X.utils.book_append_sheet(wb, ws, String(blatt || 'Tabelle').replace(/[\\/?*[\]:]/g, '').slice(0, 31) || 'Tabelle');
+  const buf = X.write(wb, { type: 'buffer', bookType: 'xlsx' });
+  const name = String(baseName || 'Liste').replace(/[\\/:*?"<>|]/g, '_');
+  const r = await dialog.showSaveDialog(win, {
+    title: 'Excel speichern', defaultPath: path.join(app.getPath('downloads'), `${name}.xlsx`),
+    filters: [{ name: 'Excel', extensions: ['xlsx'] }]
+  });
+  if (r.canceled || !r.filePath) return null;
+  fs.writeFileSync(r.filePath, await schuetze('excel', buf, exportPw));
+  return merke(r.filePath);
+});
+
 // ---------- CSV (z. B. Rückzahlungsliste für die Bank) ----------
-handle('export-csv', async (text, baseName) => {
+handle('export-csv', async (text, baseName, freigabe) => {
+  if (!(freigabe && freigabe.unverschluesselt)) throw new Error('CSV-Dateien lassen sich nicht verschlüsseln.');
+  await schuetze('csv', Buffer.alloc(0), freigabe); // prüft, dass ein Empfänger angegeben ist
   const t = String(text || '');
   if (t.length > 5e6) throw new Error('Export zu groß.');
   const name = String(baseName || 'Export').replace(/[\\/:*?"<>|]/g, '_');

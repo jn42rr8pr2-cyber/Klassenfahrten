@@ -1,5 +1,5 @@
 'use strict';
-// Exporte mit dem Passwort der Planung schützen – ohne zusätzliche Bibliotheken.
+// Exporte mit dem eigenen Export-Passwort schützen – ohne zusätzliche Bibliotheken.
 //  • PDF:  Standard-Sicherheit AES-256 (PDF 2.0 / ISO 32000-2, V5 R6). Öffnet in Acrobat, Vorschau, Edge, Chrome.
 //  • Excel: ECMA-376 „Agile Encryption“ (AES-256, SHA-512, 100 000 Runden) – wie Excel selbst mit
 //          „Mit Kennwort verschlüsseln“. Container (CFB) über das ohnehin vorhandene SheetJS.
@@ -48,9 +48,10 @@ function pdfSchluessel(passwort) {
 async function pdf(bytes, passwort) {
   pruefePasswort(passwort);
   const L = require('pdf-lib');
-  const { PDFDocument, PDFName, PDFHexString, PDFString, PDFDict, PDFArray, PDFRawStream, PDFBool } = L;
+  const { PDFDocument, PDFName, PDFHexString, PDFString, PDFDict, PDFArray, PDFRawStream, PDFBool, PDFNumber, PDFNull, PDFRef, PDFHeader } = L;
   // neu laden: dann liegen alle Streams fertig kodiert vor (PDFRawStream)
-  const doc = await PDFDocument.load(bytes, { updateMetadata: false });
+  // throwOnInvalidObject: kaputte Objekte würden sonst roh (unverschlüsselt) übernommen
+  const doc = await PDFDocument.load(bytes, { updateMetadata: false, throwOnInvalidObject: true });
   const ctx = doc.context;
   if (ctx.trailerInfo.Encrypt) throw new Error('PDF ist bereits verschlüsselt.');
   const k = pdfSchluessel(passwort);
@@ -61,7 +62,8 @@ async function pdf(bytes, passwort) {
     if (o instanceof PDFString || o instanceof PDFHexString) return hex(enc(o.asBytes()));
     if (o instanceof PDFArray) { for (let i = 0; i < o.size(); i++) o.set(i, walk(o.get(i))); return o; }
     if (o instanceof PDFDict) { for (const [key, v] of o.entries()) o.set(key, walk(v)); return o; }
-    return o;
+    if (o instanceof PDFName || o instanceof PDFNumber || o instanceof PDFBool || o === PDFNull || o instanceof PDFRef) return o;
+    throw new Error('Das PDF enthält ein Objekt, das nicht verschlüsselt werden kann.');
   };
   for (const [ref, obj] of ctx.enumerateIndirectObjects()) {
     if (obj instanceof PDFRawStream) {
@@ -77,6 +79,9 @@ async function pdf(bytes, passwort) {
   for (const n of ['O', 'U', 'OE', 'UE', 'Perms']) encDict.set(PDFName.of(n), hex(k[n]));
   encDict.set(PDFName.of('EncryptMetadata'), PDFBool.True);
   ctx.trailerInfo.Encrypt = ctx.register(encDict);
+  // AES-256 (R6) gehört zu PDF 1.7 ExtensionLevel 8 bzw. PDF 2.0
+  ctx.header = PDFHeader.forVersion(1, 7);
+  doc.catalog.set(PDFName.of('Extensions'), ctx.obj({ ADBE: { BaseVersion: PDFName.of('1.7'), ExtensionLevel: 8 } }));
   if (!ctx.trailerInfo.ID) { const id = hex(crypto.randomBytes(16)); ctx.trailerInfo.ID = ctx.obj([id, id]); }
   return Buffer.from(await doc.save({ useObjectStreams: false, addDefaultPage: false, updateFieldAppearances: false }));
 }
