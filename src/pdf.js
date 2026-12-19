@@ -137,20 +137,28 @@
   }
 
   // 5. Zimmeraufteilung
+  // Zimmer: je eine Seite Jungen- und Mädchenzimmer, nur Vornamen (bei gleichen Vornamen + Initial)
   function zimmer(plan, fahrt) {
     const tn = teilnehmende(fahrt);
     const zi = fahrt.zimmer || [];
-    const block = (titel, liste, info) => `<div class="zi"><div class="zikopf"><b>${esc(titel)}</b><span>${info}</span></div>
-      <ol>${liste.map((s) => `<li>${esc(s.nachname)}, ${esc(s.vorname)}${s.klasse ? ` <span class="kl">(${esc(s.klasse)})</span>` : ''}</li>`).join('')}</ol></div>`;
-    const bloecke = zi.map((z) => {
-      const l = tn.filter((s) => s.zimmerId === z.id);
-      return block(`Zimmer ${z.name}`, l, `${l.length}${z.betten ? ' / ' + esc(z.betten) : ''} Betten${z.notiz ? ' · ' + esc(z.notiz) : ''}`);
-    });
-    const ohne = tn.filter((s) => !zi.some((z) => z.id === s.zimmerId));
-    if (ohne.length) bloecke.push(block('Noch ohne Zimmer', ohne, String(ohne.length)));
-    const css = `<style>.zigrid{display:grid;grid-template-columns:1fr 1fr;gap:4mm}.zi{border:0.6pt solid #888;border-radius:2mm;padding:2mm 3mm;page-break-inside:avoid}
-      .zikopf{display:flex;justify-content:space-between;border-bottom:0.6pt solid #ccc;margin-bottom:1mm}.zikopf span{color:#555;font-size:9pt}.zi ol{margin:1mm 0 0;padding-left:6mm}.kl{color:#666;font-size:9pt}</style>`;
-    return seite('Zimmeraufteilung', plan, fahrt, `${css}<div class="zigrid">${bloecke.join('')}</div>`);
+    const anzahl = {};
+    for (const s of tn) { const v = (s.vorname || '').trim().toLowerCase(); anzahl[v] = (anzahl[v] || 0) + 1; }
+    const ruf = (s) => { const v = (s.vorname || '').trim(); return v && anzahl[v.toLowerCase()] > 1 && s.nachname ? `${v} ${s.nachname.trim()[0]}.` : v || s.nachname || ''; };
+    const block = (z) => {
+      const l = tn.filter((s) => s.zimmerId === z.id).sort((a, b) => ruf(a).localeCompare(ruf(b), 'de'));
+      return `<div class="zi"><div class="zikopf"><b>Zimmer ${esc(z.name)}</b><span>${l.length}${z.betten ? ' / ' + esc(z.betten) : ''} Betten${z.notiz ? ' · ' + esc(z.notiz) : ''}</span></div>
+        <ul>${l.map((s) => `<li>${esc(ruf(s))}</li>`).join('') || '<li class="leer">leer</li>'}</ul></div>`;
+    };
+    const gruppen = [['m', 'Jungenzimmer'], ['w', 'Mädchenzimmer'], ['', 'Weitere Zimmer']]
+      .map(([art, titel]) => [titel, zi.filter((z) => (z.art || '') === art)])
+      .filter(([titel, l]) => l.length || titel !== 'Weitere Zimmer');
+    const css = `<style>.zigrid{display:grid;grid-template-columns:1fr 1fr 1fr;gap:4mm}.zi{border:0.6pt solid #888;border-radius:2mm;padding:2mm 3mm;page-break-inside:avoid}
+      .zikopf{display:flex;justify-content:space-between;border-bottom:0.6pt solid #ccc;margin-bottom:1mm}.zikopf span{color:#555;font-size:9pt}
+      .zi ul{margin:1mm 0 0;padding-left:5mm;font-size:12pt;line-height:1.5}.leer{color:#999;list-style:none}.zh{font-size:14pt;margin:0 0 3mm}</style>`;
+    const seiten = gruppen.map(([titel, l], i) => `<div style="${i ? 'page-break-before:always' : ''}"><h2 class="zh">${titel}</h2>
+      ${l.length ? `<div class="zigrid">${l.map(block).join('')}</div>` : '<p class="hinweis">Keine Zimmer dieser Art angelegt.</p>'}</div>`);
+    const ohne = tn.filter((s) => !zi.some((z) => z.id === s.zimmerId)).length;
+    return seite('Zimmeraufteilung', plan, fahrt, css + seiten.join('') + (ohne ? `<p class="hinweis">${ohne} Teilnehmende noch ohne Zimmer.</p>` : ''));
   }
 
   // 6. Gruppenliste nach Sportart (Ski / Snowboard), je Sportart eine Seite
