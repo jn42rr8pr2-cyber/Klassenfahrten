@@ -288,3 +288,9 @@ test('Einzelne SuS: Betrag je SuS und individuelle Beträge mit Rechnungsabgleic
   f.rechnungen[1].betraege.c = 100;
   assert.equal(A.berechne(f).hinweise.length, 0);
 });
+
+test('Import: Kontakt der Eltern', () => {
+  const r = I.zeilenZuSchuelern(I.parseCsv('Nachname;Vorname;E-Mail Eltern;Telefon der Eltern\nA;B;eltern@example.org;0171 1234567\n'));
+  assert.equal(r.schueler[0].elternEmail, 'eltern@example.org');
+  assert.equal(r.schueler[0].elternTelefon, '0171 1234567');
+});

@@ -312,4 +312,18 @@ handle('excel-export', async (art, vorlage, daten, baseName) => {
   return merke(r.filePath);
 });
 
+// ---------- CSV (z. B. Rückzahlungsliste für die Bank) ----------
+handle('export-csv', async (text, baseName) => {
+  const t = String(text || '');
+  if (t.length > 5e6) throw new Error('Export zu groß.');
+  const name = String(baseName || 'Export').replace(/[\\/:*?"<>|]/g, '_');
+  const r = await dialog.showSaveDialog(win, {
+    title: 'Als CSV speichern', defaultPath: path.join(app.getPath('downloads'), `${name}.csv`),
+    filters: [{ name: 'CSV', extensions: ['csv'] }]
+  });
+  if (r.canceled || !r.filePath) return null;
+  fs.writeFileSync(r.filePath, '\ufeff' + t, 'utf8'); // BOM, damit Excel Umlaute richtig zeigt
+  return merke(r.filePath);
+});
+
 handle('show-file', async (f) => { if (!gespeichert.has(f) && f !== planPfad()) return false; shell.showItemInFolder(f); return true; });

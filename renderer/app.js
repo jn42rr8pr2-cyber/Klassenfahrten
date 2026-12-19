@@ -404,6 +404,8 @@
         <td class="z muted">${alterAm(s.geburtsdatum)}</td>
         <td>${sel(s, 'geschlecht', [['', '–'], ['w', 'w'], ['m', 'm'], ['d', 'd'], ['o', 'o']], 's-g-' + s.id)}</td>
         <td>${sel(s, 'teilnahme', [['offen', 'offen'], ['ja', 'fährt mit'], ['nein', 'fährt nicht']], 's-t-' + s.id)}</td>
+        <td>${inp(s, 'elternEmail', 's-em-' + s.id, 'type="email" placeholder="E-Mail Eltern" style="min-width:170px"')}</td>
+        <td>${inp(s, 'elternTelefon', 's-et-' + s.id, 'type="tel" placeholder="Telefon Eltern" style="min-width:120px"')}</td>
         ${ski ? `<td>${sel(s, 'sportart', [['', '–'], ['Ski', 'Ski'], ['Snowboard', 'Snowboard']], 's-sp-' + s.id)}</td>
         <td>${sel(s, 'koennen', KOENNEN.map((k) => [k, k || '–']), 's-ko-' + s.id)}</td>
         <td class="z">${inp(s, 'groesse', 's-gr-' + s.id, 'inputmode="numeric"')}</td>
@@ -425,7 +427,7 @@
         <div class="spacer"></div>
         <button data-a="alleJa" title="Alle mit Status „offen“ auf „fährt mit“ setzen">Offene → fährt mit</button>
       </div>
-      ${f.schueler.length ? `<div class="tabwrap"><table class="edit sus"><thead><tr><th>Nachname</th><th>Vorname</th><th>Klasse</th><th>Geburtsdatum</th><th title="aktuelles Alter">Alter</th><th>G.</th><th>Teilnahme</th>
+      ${f.schueler.length ? `<div class="tabwrap"><table class="edit sus"><thead><tr><th>Nachname</th><th>Vorname</th><th>Klasse</th><th>Geburtsdatum</th><th title="aktuelles Alter">Alter</th><th>G.</th><th>Teilnahme</th><th>E-Mail Eltern</th><th>Telefon Eltern</th>
         ${ski ? '<th>Sportart</th><th>Können</th><th>Größe cm</th><th>Gew. kg</th><th>Schuh</th><th>Kopf cm</th><th title="Ski bzw. Snowboard leihen">Ski/Board</th><th title="Schuhe leihen">Schuhe</th><th title="Stöcke leihen">Stöcke</th><th title="Helm leihen">Helm</th>' : ''}
         <th title="vegetarisch">veget.</th><th>vegan</th><th>Essen (Hinweise)</th><th></th></tr></thead><tbody>${zeilen}</tbody></table></div>`
         : '<p class="muted">Noch keine Schülerinnen und Schüler. Lege sie einzeln an oder lies eine Excel-/CSV-Liste ein (Spalten z. B. „Nachname“, „Vorname“, „Klasse“, „Geburtsdatum“ oder „Name“ im Format „Nachname, Vorname“).</p>'}
@@ -611,8 +613,9 @@
       <td class="z"><b>${A.euro(z.kostenCent)}</b></td>
       <td class="z ${z.rueckzahlungCent < 0 ? 'neg' : 'pos'}">${z.rueckzahlungCent >= 0 ? A.euro(z.rueckzahlungCent) : ''}</td>
       <td class="z neg">${z.rueckzahlungCent < 0 ? A.euro(-z.rueckzahlungCent) : ''}</td>
-      <td data-obj="sus" data-id="${esc(z.schueler.id)}"><input class="iban ${z.schueler.iban && !A.ibanOk(z.schueler.iban) ? 'fehler' : ''}" data-f="iban" data-fk="s-iban-${esc(z.schueler.id)}" value="${esc(z.schueler.iban || '')}" placeholder="DE.." title="${z.schueler.iban && !A.ibanOk(z.schueler.iban) ? 'IBAN ungültig (Prüfziffer)' : 'IBAN für die Rückzahlung'}" spellcheck="false"></td>
-      <td data-obj="sus" data-id="${esc(z.schueler.id)}"><input data-f="kontoinhaber" data-fk="s-ki-${esc(z.schueler.id)}" value="${esc(z.schueler.kontoinhaber || '')}" placeholder="falls abweichend"></td></tr>`).join('');
+      <td class="cb" data-obj="sus" data-id="${esc(z.schueler.id)}"><input type="checkbox" data-f="amt" data-fk="s-amt-${esc(z.schueler.id)}" ${z.schueler.amt ? 'checked' : ''} title="Kosten trägt ein Amt (z. B. Bildung und Teilhabe): Rückzahlung an das Amt statt aufs Konto"></td>
+      ${z.schueler.amt ? `<td colspan="2" data-obj="sus" data-id="${esc(z.schueler.id)}"><input data-f="amtName" data-fk="s-amtn-${esc(z.schueler.id)}" value="${esc(z.schueler.amtName || '')}" placeholder="zuständiges Amt, z. B. Jobcenter …" style="width:100%"></td>` : `<td data-obj="sus" data-id="${esc(z.schueler.id)}"><input class="iban ${z.schueler.iban && !A.ibanOk(z.schueler.iban) ? 'fehler' : ''}" data-f="iban" data-fk="s-iban-${esc(z.schueler.id)}" value="${esc(z.schueler.iban || '')}" placeholder="DE.." title="${z.schueler.iban && !A.ibanOk(z.schueler.iban) ? 'IBAN ungültig (Prüfziffer)' : 'IBAN für die Rückzahlung'}" spellcheck="false"></td>
+      <td data-obj="sus" data-id="${esc(z.schueler.id)}"><input data-f="kontoinhaber" data-fk="s-ki-${esc(z.schueler.id)}" value="${esc(z.schueler.kontoinhaber || '')}" placeholder="falls abweichend"></td>`}</tr>`).join('');
     return `
     <div class="card"><h2>Übersicht</h2>
       <div class="kennz">
@@ -647,7 +650,7 @@
       <h2>Kosten und Rückzahlung je Schüler/in${geplant.length ? ' <span class="muted small">(voraussichtlich, inkl. geplanter Ausgaben)</span>' : ''}</h2>
       ${erg.hinweise.map((h) => `<div class="hinweisbox klein">${esc(h)}</div>`).join('')}
       <p class="muted small">Ausgezahlt wird der größtmögliche Betrag: Jede Rückzahlung ist auf ganze Cent abgerundet, in der Kasse bleiben höchstens ${Math.max(erg.personen - 1, 0)} Cent (${erg.personen} Personen).</p>
-      ${erg.liste.length ? `<table class="erg"><thead><tr><th>Name</th><th class="z">eingezahlt</th><th class="z">Anteil gemeinsam</th><th class="z">Einzelkosten</th>${indivPosten.map((r) => `<th class="z" title="eigener Betrag je SuS">${esc(r.titel || 'Posten')}${r.geplant ? ' (geplant)' : ''}</th>`).join('')}<th class="z">Gesamtkosten</th><th class="z">Rückzahlung</th><th class="z">Nachzahlung</th><th>IBAN</th><th>Kontoinhaber/in</th></tr></thead><tbody>${ergZeilen}</tbody></table>` : '<p class="muted">Noch keine Teilnehmenden („fährt mit“) oder Einzahlungen.</p>'}
+      ${erg.liste.length ? `<table class="erg"><thead><tr><th>Name</th><th class="z">eingezahlt</th><th class="z">Anteil gemeinsam</th><th class="z">Einzelkosten</th>${indivPosten.map((r) => `<th class="z" title="eigener Betrag je SuS">${esc(r.titel || 'Posten')}${r.geplant ? ' (geplant)' : ''}</th>`).join('')}<th class="z">Gesamtkosten</th><th class="z">Rückzahlung</th><th class="z">Nachzahlung</th><th class="cb" title="Kosten trägt ein Amt">Amt</th><th>IBAN bzw. Amt</th><th>Kontoinhaber/in</th></tr></thead><tbody>${ergZeilen}</tbody></table>` : '<p class="muted">Noch keine Teilnehmenden („fährt mit“) oder Einzahlungen.</p>'}
     </div>`;
   }
 
@@ -710,6 +713,8 @@
       ${ski ? zeile('pdfSki', 'Teilnehmerdaten für den Skiverleih', 'Sportart, Können, Größe, Gewicht, Schuhgröße, Kopfumfang, Leihmaterial (mit Summen).', ohneSki ? `${ohneSki} mit unvollständigen Skidaten.` : '') : ''}
       ${ski ? vorlageZeile('ski', 'Excel-Liste für den Skiverleih', 'Füllt die Excel-Vorlage des Verleihs (Name, Vorname, Gewicht, Größe, Können L/A/S, Alter, Material AC/SB, Schuhgröße, Helm).', ohneSki ? `${ohneSki} mit unvollständigen Skidaten.` : '') : ''}
       ${vorlageZeile('tn', 'Teilnehmerliste des Veranstalters (Excel)', 'Füllt z. B. die Klühspies-Vorlage: Kopfdaten (Schule, Fahrtleitung, Unterkunft, Skipässe, Vorgangsnummer), Begleitpersonen und SuS mit Geschlecht und Geburtsdatum.', [ohneGeb ? `${ohneGeb} SuS ohne Geburtsdatum.` : '', begleitPersonen(f).length ? '' : 'Keine Begleitpersonen (Reiter A1-Bescheinigung bzw. Feld „Begleitpersonen“).'].filter(Boolean).join(' '))}
+      <div class="io"><div><b>Rückzahlungsliste (CSV)</b><div class="muted small">Schüler/in, IBAN, Kontoinhaber/in, Rückzahlungsbetrag und Verwendungszweck – alle mit Rückzahlung, z. B. für Sammelüberweisungen. Wer über ein Amt läuft, steht mit dem Amt in der Liste.</div></div><button class="primary" data-a="rueckCsv" ${tn.length ? '' : 'disabled'}>CSV …</button></div>
+      <div class="io"><div><b>Abrechnungsbrief an die Eltern</b><div class="muted small">Je Schüler/in eine Seite: Kostenaufstellung, eingezahlter Betrag, Rück- oder Nachzahlung. Text passt sich an: Überweisung auf die hinterlegte IBAN, Bitte um Bankverbindung, Amt oder Nachzahlung aufs Schulkonto.</div></div><button class="primary" data-a="elternbrief" ${tn.length ? '' : 'disabled'}>PDF …</button></div>
       <div class="io"><div><b>Genehmigungsschreiben der Schulleitung</b><div class="muted small">Schreiben „Genehmigung der ${esc(f.name)} zur Vorlage beim Skigebiet/Veranstalter“ mit Klassen, Zeitraum, Ziel, Unterkunft und Betreuern, Feld für Unterschrift und Stempel.</div></div><button class="primary" data-a="genehmigung">PDF …</button></div>
       ${ski ? `<div class="io"><div><b>Teilnehmerliste nach Sportart</b><div class="muted small">Name, Klasse, Können und Notizspalte, z. B. für die Einteilung in Ski- und Snowboardgruppen. Ski: ${tn.filter((s) => s.sportart === 'Ski').length}, Snowboard: ${tn.filter((s) => s.sportart === 'Snowboard').length}${tn.filter((s) => !s.sportart).length ? `, ohne Angabe: ${tn.filter((s) => !s.sportart).length}` : ''}.</div></div>
         <select id="sportWahl"><option value="">Ski und Snowboard (je eine Seite)</option><option value="Ski">nur Ski</option><option value="Snowboard">nur Snowboard</option><option value="ohne">ohne Angabe</option></select>
@@ -803,6 +808,54 @@
     const b = begleitPersonen(f).map((p) => `${p.geschlecht === 'w' ? 'Frau ' : p.geschlecht === 'm' ? 'Herr ' : ''}${p.vorname} ${p.nachname}`.trim());
     return b.length > 1 ? `${b.slice(0, -1).join(', ')} und ${b[b.length - 1]}` : (b[0] || '');
   }
+  // Abrechnungsbriefe an die Eltern (eine Seite je Schüler/in)
+  function anteilVon(r, s, f) {
+    if (r.fuer === 'individuell') return (r.betraege || {})[s.id] || 0;
+    const g = r.fuer === 'einzeln' ? (r.schuelerIds || []) : A.teilnehmende(f).filter((x) => r.fuer === 'alle' || !r.fuer || x.sportart === r.fuer).map((x) => x.id);
+    if (!g.includes(s.id)) return 0;
+    return r.fuer === 'einzeln' && r.jeSus ? r.betragCent : r.betragCent / g.length;
+  }
+  // CSV-Zelle: Semikolon-getrennt, Formeln unschädlich machen (=, +, -, @ am Anfang)
+  const csvZelle = (v) => { let t = String(v ?? ''); if (/^[=+\-@\t\r]/.test(t)) t = "'" + t; return /[;"\n]/.test(t) ? `"${t.replace(/"/g, '""')}"` : t; };
+  async function rueckCsv() {
+    const f = fahrt();
+    const erg = A.berechne(f);
+    const liste = [...erg.liste].filter((z) => z.rueckzahlungCent > 0).sort((a, b) => sortName(a.schueler, b.schueler));
+    if (!liste.length) throw new Error('Es gibt keine Rückzahlungen.');
+    const kopf = ['Nachname', 'Vorname', 'IBAN', 'Kontoinhaber', 'Rückzahlung', 'Verwendungszweck', 'Amt'];
+    const zeilen = liste.map((z) => { const s = z.schueler; return [s.nachname, s.vorname, s.amt ? '' : A.ibanFormat(s.iban || ''), s.amt ? '' : (s.kontoinhaber || ''), A.euro(z.rueckzahlungCent, true), `Rückzahlung ${f.name} ${s.vorname} ${s.nachname}`.trim(), s.amt ? (s.amtName || 'Amt') : '']; });
+    const text = [kopf, ...zeilen].map((z) => z.map(csvZelle).join(';')).join('\r\n') + '\r\n';
+    const ohne = liste.filter((z) => !z.schueler.amt && !A.ibanOk(z.schueler.iban || '')).length;
+    const datei = await api('export-csv', text, dateiname('Rückzahlungen'));
+    if (datei) { toast(`CSV gespeichert (${liste.length} Rückzahlungen${ohne ? `, ${ohne} ohne gültige IBAN` : ''}).`); api('show-file', datei).catch(() => {}); }
+  }
+  function elternbrief() {
+    const f = fahrt();
+    const h = new Date();
+    const heute = `${String(h.getDate()).padStart(2, '0')}.${String(h.getMonth() + 1).padStart(2, '0')}.${h.getFullYear()}`;
+    const g = { titel: `Abrechnung ${f.name}`, gemeinsam: 'Reisekosten inkl. Hin- und Rückfahrt, Übernachtungen mit Vollverpflegung, Skibus, Skipass, Reiserücktrittversicherung, Müllgebühren', schluss: `Wenn Sie Fragen zur Abrechnung haben, schreiben Sie mir gern eine Mail${plan.lehrkraftEmail ? ` (${plan.lehrkraftEmail})` : ''}.`, ...(f.elternbrief || {}) };
+    const geplant = f.rechnungen.some((r) => r.geplant);
+    dialog('Abrechnungsbrief an die Eltern', `
+      <label>Überschrift <input name="titel" value="${esc(g.titel)}"></label>
+      <label class="top">Beschreibung der gemeinsamen Kosten <textarea name="gemeinsam" rows="3">${esc(g.gemeinsam)}</textarea></label>
+      <label class="top">Schlusssatz <textarea name="schluss" rows="2">${esc(g.schluss)}</textarea></label>
+      <label>Ort, Datum <input name="datum" value="${esc(`${plan.dienststelle.ort || ''}${plan.dienststelle.ort ? ', ' : ''}${heute}`)}"></label>
+      ${geplant ? '<div class="warnbox">Es gibt noch geplante Ausgaben ohne Rechnung – die Beträge sind vorläufig.</div>' : ''}
+      ${plan.dienststelle.kontoIban ? '' : '<p class="muted small">Für Nachzahlungen fehlt die IBAN des Schulkontos (Reiter A1-Bescheinigung → Dienststelle).</p>'}`,
+    [['Abbrechen'], ['PDF erzeugen', 'primary', async (x) => {
+      f.elternbrief = { titel: x.titel, gemeinsam: x.gemeinsam, schluss: x.schluss };
+      geaendert();
+      const erg = A.berechne(f);
+      const briefe = [...erg.liste].filter((z) => z.schueler.teilnahme === 'ja' || z.einzahlungCent).sort((a, b) => sortName(a.schueler, b.schueler)).map((z) => {
+        const extra = f.rechnungen.filter((r) => r.fuer && r.fuer !== 'alle').map((r) => ({ titel: r.titel || 'Einzelposten', cent: Math.round((r.gutschrift ? -1 : 1) * anteilVon(r, z.schueler, f)) })).filter((p) => p.cent);
+        const posten = [{ titel: x.gemeinsam, cent: z.kostenCent - extra.reduce((a, p) => a + p.cent, 0) }, ...extra];
+        return { schueler: z.schueler, posten, kostenCent: z.kostenCent, einzahlungCent: z.einzahlungCent, rueckzahlungCent: z.rueckzahlungCent };
+      });
+      const datei = await api('export-pdf', P.elternbriefe(plan, f, briefe, { ...x, vorlaeufig: geplant }, A), dateiname('Abrechnung Eltern'));
+      if (datei) { toast('PDF gespeichert.'); api('show-file', datei).catch(() => {}); }
+    }]]);
+  }
+
   function genehmigung() {
     const f = fahrt();
     const d = plan.dienststelle;
@@ -872,7 +925,7 @@
         <h2>Dienststelle <span class="muted small">(für alle Fahrten)</span></h2>
         ${dfeld('bezeichnung', 'Bezeichnung')}${dfeld('laufzeichen', 'Laufzeichen')}${dfeld('vorname', 'Ansprechpartner Vorname')}${dfeld('name', 'Ansprechpartner Name')}
         ${dfeld('strasse', 'Straße und Nr.')}${dfeld('plzOrt', 'PLZ und Ort')}${dfeld('telefon', 'Telefon')}${dfeld('email', 'E-Mail')}${dfeld('betriebsnr', 'Betriebs-Nr.')}
-        ${dfeld('ort', 'Ort (für „Ort, Datum“)')}${dfeld('unterzeichner', 'Unterzeichner/in (Schulleitung)')}
+        ${dfeld('kontoIban', 'Schulkonto IBAN (für Nachzahlungen)')}${dfeld('kontoInhaber', 'Schulkonto Inhaber')}${dfeld('ort', 'Ort (für „Ort, Datum“)')}${dfeld('unterzeichner', 'Unterzeichner/in (Schulleitung)')}
       </div>
       <div class="card grow form" data-obj="a1e">
         <h2>Einsatzort „${esc(f.name)}“</h2>
@@ -917,7 +970,7 @@
       </ul>
       <h2>Daten löschen</h2>
       <div class="io"><div><b>Skidaten löschen</b><div class="muted small">Größe, Gewicht, Schuhgröße, Kopfumfang, Können, Sportart und Leihmaterial aller SuS (z. B. nach der Rückgabe).</div></div><button class="danger" data-a="loeschSki">Löschen …</button></div>
-      <div class="io"><div><b>Bankdaten löschen</b><div class="muted small">IBAN und Kontoinhaber aller SuS dieser Fahrt löschen (nach erfolgter Rückzahlung).</div></div><button class="danger" data-a="loeschIban">Löschen …</button></div>
+      <div class="io"><div><b>Bankdaten löschen</b><div class="muted small">IBAN, Kontoinhaber und Amt aller SuS dieser Fahrt löschen (nach erfolgter Rückzahlung).</div></div><button class="danger" data-a="loeschIban">Löschen …</button></div>
       <div class="io"><div><b>Belege entfernen</b><div class="muted small">${belege} hochgeladene Belegdateien aus der Planung entfernen (Rechnungen bleiben).</div></div><button class="danger" data-a="loeschBelege" ${belege ? '' : 'disabled'}>Entfernen …</button></div>
       <div class="io"><div><b>Fahrt „${esc(f.name)}“ zurücksetzen</b><div class="muted small">Alle Schüler-, Abrechnungs- und Checklistendaten dieser Fahrt löschen und mit der leeren Vorlage neu beginnen.</div></div><button class="danger" data-a="loeschFahrt">Zurücksetzen …</button></div>
     </div>`;
@@ -949,7 +1002,7 @@
     }),
     a1Mit: (b, p) => { const ids = fahrt().a1.personIds; const i = ids.indexOf(p.id); if (i >= 0) ids.splice(i, 1); else ids.push(p.id); geaendert(); render(); },
     a1Pdf: (b, p) => a1Pdf(p),
-    vorlage: (b) => vorlageWaehlen(b.dataset.art), excel: (b) => excelExport(b.dataset.art), genehmigung: () => genehmigung(),
+    vorlage: (b) => vorlageWaehlen(b.dataset.art), excel: (b) => excelExport(b.dataset.art), genehmigung: () => genehmigung(), elternbrief: () => elternbrief(), rueckCsv: () => rueckCsv(),
     checkNeu: () => {
       const t = $('#neuerSchritt').value.trim(); if (!t) return $('#neuerSchritt').focus();
       fahrt().checkliste.push({ id: V.neueId('c'), text: t, ebene: 0, erledigt: false, erledigtAm: '', faellig: '', notiz: '' });
@@ -982,8 +1035,8 @@
     belegSpeichern: async (b, x) => { const f = await api('beleg-speichern', x.beleg); if (f) api('show-file', f).catch(() => {}); },
     belegWeg: (b, x) => bestaetige('Beleg entfernen', `Beleg „${esc(x.beleg.name)}“ entfernen?`, 'Entfernen', () => { x.beleg = null; geaendert(); render(); }),
     pdfTn: () => pdf('pdfTn'), pdfVers: () => pdf('pdfVers'), pdfSki: () => pdf('pdfSki'), pdfAbr: () => pdf('pdfAbr'), pdfZi: () => pdf('pdfZi'), pdfEssen: () => pdf('pdfEssen'), pdfSport: () => pdf('pdfSport'),
-    loeschIban: () => bestaetige('Bankdaten löschen', 'IBAN und Kontoinhaber aller SuS dieser Fahrt löschen?', 'Löschen', () => {
-      for (const s of fahrt().schueler) { delete s.iban; delete s.kontoinhaber; }
+    loeschIban: () => bestaetige('Bankdaten löschen', 'IBAN, Kontoinhaber und Amt aller SuS dieser Fahrt löschen?', 'Löschen', () => {
+      for (const s of fahrt().schueler) { delete s.iban; delete s.kontoinhaber; delete s.amt; delete s.amtName; }
       geaendert(); render(); toast('Bankdaten gelöscht.');
     }),
     loeschSki: () => bestaetige('Skidaten löschen', 'Alle Skidaten dieser Fahrt löschen?', 'Löschen', () => {
