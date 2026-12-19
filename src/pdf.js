@@ -19,7 +19,7 @@
     table { width: 100%; border-collapse: collapse; font-size: 9.5pt; }
     th, td { border: 0.6pt solid #888; padding: 1.4mm 2mm; text-align: left; vertical-align: top; }
     th { background: #eef0f4; font-weight: 600; }
-    td.n, th.n { text-align: right; white-space: nowrap; } td.nr { width: 9mm; text-align: right; color: #555; }
+    td.n, th.n { text-align: right; white-space: nowrap; } td.nr { width: 9mm; text-align: right; color: #555; } td.iban { font-size: 8.5pt; white-space: nowrap; }
     tr { page-break-inside: avoid; }
     .stempel { display: flex; gap: 10mm; margin-top: 10mm; page-break-inside: avoid; }
     .stempel > div { flex: 1; border-top: 0.8pt solid #222; padding-top: 1.5mm; font-size: 9pt; color: #444; }
@@ -99,14 +99,15 @@
     const p = sortiert(erg.liste.map((z) => ({ ...z.schueler, _z: z }))).map((s, i) => {
       const z = s._z;
       return `<tr><td class="nr">${i + 1}</td><td>${esc(s.nachname)}, ${esc(s.vorname)}</td><td class="n">${A.euro(z.einzahlungCent)}</td><td class="n">${A.euro(z.kostenCent)}</td>
-        <td class="n">${z.rueckzahlungCent >= 0 ? A.euro(z.rueckzahlungCent) : ''}</td><td class="n">${z.rueckzahlungCent < 0 ? A.euro(-z.rueckzahlungCent) : ''}</td></tr>`;
+        <td class="n">${z.rueckzahlungCent >= 0 ? A.euro(z.rueckzahlungCent) : ''}</td><td class="n">${z.rueckzahlungCent < 0 ? A.euro(-z.rueckzahlungCent) : ''}</td>
+        <td class="iban">${z.rueckzahlungCent > 0 ? esc(s.iban || '') + (s.kontoinhaber ? `<br>${esc(s.kontoinhaber)}` : '') : ''}</td></tr>`;
     }).join('');
     const inhalt = `<h2 style="font-size:12pt">Rechnungen und Gutschriften</h2>
       <table><thead><tr><th>Datum</th><th>Posten</th><th>für</th><th class="n">Betrag</th></tr></thead><tbody>${r}
       <tr class="summe"><td colspan="3">Summe${erg.summeGeplant ? ' (inkl. geplanter Ausgaben)' : ''}</td><td class="n">${A.euro(erg.summeRechnungen + erg.summeGeplant)}</td></tr></tbody></table>
       <h2 style="font-size:12pt;margin-top:6mm">Je Schülerin/Schüler</h2>
-      <table><thead><tr><th class="nr">Nr.</th><th>Name</th><th class="n">Eingezahlt</th><th class="n">Kosten</th><th class="n">Rückzahlung</th><th class="n">Nachzahlung</th></tr></thead><tbody>${p}
-      <tr class="summe"><td></td><td>Summe</td><td class="n">${A.euro(erg.summeEinzahlungen)}</td><td class="n"></td><td class="n">${A.euro(erg.summeRueckzahlung)}</td><td class="n">${A.euro(erg.summeNachzahlung)}</td></tr></tbody></table>
+      <table><thead><tr><th class="nr">Nr.</th><th>Name</th><th class="n">Eingezahlt</th><th class="n">Kosten</th><th class="n">Rückzahlung</th><th class="n">Nachzahlung</th><th>IBAN (Rückzahlung)</th></tr></thead><tbody>${p}
+      <tr class="summe"><td></td><td>Summe</td><td class="n">${A.euro(erg.summeEinzahlungen)}</td><td class="n"></td><td class="n">${A.euro(erg.summeRueckzahlung)}</td><td class="n">${A.euro(erg.summeNachzahlung)}</td><td></td></tr></tbody></table>
       ${erg.summeGeplant ? `<p class="hinweis"><b>Vorläufig:</b> enthält geplante Ausgaben von ${A.euro(erg.summeGeplant)}, für die noch keine Rechnung vorliegt. Rück- und Nachzahlungen sind voraussichtliche Werte.</p>` : ''}
       <p>Einzahlungen ${A.euro(erg.summeEinzahlungen)} − Rechnungen ${A.euro(erg.summeRechnungen)}${erg.summeGeplant ? ` − geplant ${A.euro(erg.summeGeplant)}` : ''} = Kassenstand ${A.euro(erg.kasseErwartet)}.
       Nach Rück- und Nachzahlungen verbleiben <b>${A.euro(erg.rest)}</b> (Rundungsrest, höchstens ${Math.max(erg.personen - 1, 0)} Cent bei ${erg.personen} Personen).</p>
@@ -146,6 +147,53 @@
     return seite(titel, plan, fahrt, seiten.join('') + (!nur && ohne ? `<p class="hinweis">${ohne} Teilnehmende ohne Angabe zur Sportart sind nicht enthalten.</p>` : ''));
   }
 
-  const api = { teilnehmerliste, versicherung, skimaterial, abrechnung, zimmer, sportarten, esc, dat };
+  // Verpflegung (für die Unterkunft)
+  function verpflegung(plan, fahrt) {
+    const tn = teilnehmende(fahrt);
+    const vegan = tn.filter((s) => s.vegan), veg = tn.filter((s) => s.vegetarisch && !s.vegan);
+    const mit = tn.filter((s) => s.vegan || s.vegetarisch || s.essen);
+    const inhalt = `${eckdaten(fahrt)}
+      <table style="width:auto;margin-bottom:6mm"><tbody>
+        <tr><td>Teilnehmende Schülerinnen und Schüler</td><td class="n"><b>${tn.length}</b></td></tr>
+        <tr><td>davon vegetarisch</td><td class="n"><b>${veg.length}</b></td></tr>
+        <tr><td>davon vegan</td><td class="n"><b>${vegan.length}</b></td></tr>
+        <tr><td>ohne besondere Kost</td><td class="n"><b>${tn.length - veg.length - vegan.length}</b></td></tr>
+        ${begleitung(fahrt).length ? `<tr><td>Begleitpersonen</td><td class="n"><b>${begleitung(fahrt).length}</b></td></tr>` : ''}
+      </tbody></table>
+      ${mit.length ? `<table><thead><tr><th class="nr">Nr.</th><th>Name</th><th>Kost</th><th>Hinweis</th></tr></thead><tbody>
+        ${mit.map((s, i) => `<tr><td class="nr">${i + 1}</td><td>${esc(s.nachname)}, ${esc(s.vorname)}</td><td>${s.vegan ? 'vegan' : s.vegetarisch ? 'vegetarisch' : ''}</td><td>${esc(s.essen || '')}</td></tr>`).join('')}</tbody></table>` : '<p>Keine besonderen Essenswünsche.</p>'}`;
+    return seite('Verpflegung', plan, fahrt, inhalt);
+  }
+
+  // Genehmigungsschreiben der Schulleitung (Briefform)
+  function genehmigung(plan, fahrt, g) {
+    const d = plan.dienststelle || {};
+    const zeit = [fahrt.von, fahrt.bis].filter(Boolean).map((x) => dat(x)).join(' – ');
+    const absatz = `Hiermit genehmige ich die offizielle Schulveranstaltung ${esc(g.gruppe || '')} vom ${esc(zeit)} nach ${esc(fahrt.ziel || '')}${fahrt.unterkunft ? ` in die Unterkunft ${esc(fahrt.unterkunft)}` : ''}.${g.betreuer ? ` Verantwortliche Betreuer werden ${esc(g.betreuer)} sein.` : ''}`;
+    return `<!DOCTYPE html><html lang="de"><head><meta charset="utf-8"><title>${esc(g.titel)}</title><style>
+      @page { size: A4; margin: 20mm 22mm 20mm 25mm; }
+      body { font: 11.5pt/1.5 "Segoe UI", system-ui, -apple-system, Arial, sans-serif; color: #111; margin: 0; }
+      .kopf { display: flex; justify-content: space-between; border-bottom: 1px solid #999; padding-bottom: 4mm; }
+      .schule { font-size: 15pt; font-weight: 700; }
+      .adr { font-size: 10pt; color: #333; }
+      .datum { text-align: right; margin: 12mm 0 20mm; }
+      h1 { font-size: 14pt; margin: 0; }
+      .unter { font-size: 12pt; margin: 0 0 12mm; }
+      .text { max-width: 150mm; }
+      .sig { margin-top: 28mm; }
+      .linie { border-top: 1px solid #111; width: 85mm; margin-top: 22mm; padding-top: 1.5mm; font-size: 10pt; }
+    </style></head><body>
+      <div class="kopf"><div><div class="schule">${esc(d.bezeichnung || plan.schule || '')}</div>
+        <div class="adr">${[d.strasse, d.plzOrt].filter(Boolean).map(esc).join('<br>')}</div></div>
+        <div class="adr" style="text-align:right">${d.telefon ? `Telefon: ${esc(d.telefon)}<br>` : ''}${d.email ? `E-Mail: ${esc(d.email)}` : ''}</div></div>
+      <div class="datum">${esc(g.datum || '')}</div>
+      <h1>${esc(g.titel || '')}</h1><p class="unter">${esc(g.untertitel || '')}</p>
+      <p class="text">${absatz}</p>
+      <div class="sig"><b>Genehmigt durch die Schulleitung:</b>${d.unterzeichner ? `<br>${esc(d.unterzeichner)}` : ''}
+        <div class="linie">Datum, Unterschrift, Schulstempel</div></div>
+    </body></html>`;
+  }
+
+  const api = { verpflegung, genehmigung, teilnehmerliste, versicherung, skimaterial, abrechnung, zimmer, sportarten, esc, dat };
   if (typeof module !== 'undefined' && module.exports) module.exports = api; else root.KfPdf = api;
 })(typeof window !== 'undefined' ? window : globalThis);

@@ -34,3 +34,13 @@ Entwicklung: `npm install`, `npm start`, `npm test`.
 ## Lizenz
 
 MIT, © 2026 Felix Bartels (siehe LICENSE).
+
+### Neu in 0.3.3
+- **Excel-Vorlagen der Veranstalter** (Reiter „PDF-Export“): Vorlage einmal wählen, sie wird verschlüsselt in der Planung gespeichert. Formatierung, Logo und Kopf bleiben erhalten.
+  - Skiverleih: Name, Vorname, Gewicht, Größe, Können (L/A/S), Alter zum Fahrtbeginn, Skimaterial (AC/SB), Schuhgröße, Helm (Ja/Nein). Weitere Zeilen werden bei Bedarf angehängt.
+  - Teilnehmerliste (z. B. Klühspies): Schule, Fahrtleitung mit Handy/E-Mail, Unterkunft, Aufenthalt, Abholort/-tag der Skipässe, Vorgangsnummer; Begleitpersonen (Lehrkräfte aus dem A1-Reiter bzw. Feld „Begleitpersonen“) und SuS mit Geschlecht und Geburtsdatum.
+- **Genehmigungsschreiben** der Schulleitung als PDF (Briefkopf aus der Dienststelle, Klassen und Betreuer vorbelegt, im Dialog änderbar).
+- **IBAN und Kontoinhaber** je Schüler/in in der Abrechnung (Prüfziffer wird geprüft), im Abrechnungs-PDF bei Rückzahlungen; unter „Datenschutz“ löschbar.
+- **Vegetarisch, vegan, Essenshinweise** bei den Teilnehmenden, PDF „Verpflegung“ für die Unterkunft.
+- Umfragen mit Größe, Gewicht und Schuhgröße („164cm“, „1,62m“, „75 Kg“, „38/39“) werden über „Excel/CSV einlesen …“ gelesen.
+- Abrechnung: Schnellauswahl „alle Skifahrer/innen“ bzw. „alle Snowboarder/innen“ unter „einzelne SuS“.
