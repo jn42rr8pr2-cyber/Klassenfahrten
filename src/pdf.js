@@ -194,6 +194,55 @@
     </body></html>`;
   }
 
-  const api = { verpflegung, genehmigung, teilnehmerliste, versicherung, skimaterial, abrechnung, zimmer, sportarten, esc, dat };
+  // Abrechnungsbriefe an die Eltern: eine Seite je Schüler/in
+  function elternbriefe(plan, fahrt, briefe, opt, A) {
+    const d = plan.dienststelle || {};
+    const zeile = (t, c, fett) => `<tr${fett ? ' class="summe"' : ''}><td>${esc(t).replace(/\n/g, '<br>')}</td><td class="n">${A.euro(c)}</td></tr>`;
+    const seiten = briefe.map((b) => {
+      const s = b.schueler;
+      const kind = `${s.vorname} ${s.nachname}`.trim();
+      const r = b.rueckzahlungCent;
+      let text;
+      const vn = esc(s.vorname || kind);
+      if (r > 0 && s.amt) text = `<p>Da die Kosten für ${vn} über das zuständige Amt${s.amtName ? ` (${esc(s.amtName)})` : ''} getragen werden, zahle ich den übrigen Betrag von <b>${A.euro(r)}</b> direkt dorthin zurück. Sie müssen dafür nichts weiter tun.</p>`;
+      else if (r > 0 && s.iban && A.ibanOk(s.iban)) text = `<p>Erfreulicherweise ist etwas Geld übrig geblieben: Den Betrag von <b>${A.euro(r)}</b> überweise ich Ihnen in den nächsten Tagen auf das von Ihnen angegebene Konto (IBAN ${esc(A.ibanFormat(s.iban))}${s.kontoinhaber ? `, ${esc(s.kontoinhaber)}` : ''}). Sollte sich Ihre Bankverbindung inzwischen geändert haben, geben Sie mir bitte kurz Bescheid.</p>`;
+      else if (r > 0) text = `<p>Erfreulicherweise ist etwas Geld übrig geblieben: Sie bekommen <b>${A.euro(r)}</b> zurück. Damit ich Ihnen den Betrag überweisen kann, fehlt mir noch Ihre Bankverbindung. Schicken Sie mir Kontoinhaber/in und IBAN bitte kurz per Mail oder geben Sie ${vn} den ausgefüllten Abschnitt unten mit.</p>
+        <div class="ruecklauf"><b>Rückzahlung ${esc(opt.titel || '')} – ${esc(kind)}</b><br>
+        <div class="feld">Kontoinhaber/in</div><div class="feld">IBAN</div></div>`;
+      else if (r < 0) text = `<p>Leider haben die bisherigen Zahlungen die Kosten nicht ganz gedeckt. Ich möchte Sie daher bitten, den fehlenden Betrag von <b>${A.euro(-r)}</b> ${d.kontoIban ? `auf das Konto ${esc(A.ibanFormat(d.kontoIban))}${d.kontoInhaber ? ` (${esc(d.kontoInhaber)})` : ''}` : 'auf das Schulkonto'} mit dem Verwendungszweck „Nachzahlung ${esc(fahrt.name)} ${esc(kind)}“ zu überweisen. Vielen Dank!</p>`;
+      else text = '<p>Ihre Zahlungen decken die Kosten genau, es ergibt sich also weder eine Rück- noch eine Nachzahlung.</p>';
+      return `<section class="brief">
+        <div class="kopf"><div><div class="schule">${esc(d.bezeichnung || plan.schule || '')}</div><div class="adr">${[d.strasse, d.plzOrt].filter(Boolean).map(esc).join(' · ')}</div></div><div class="adr" style="text-align:right">${esc(opt.datum || '')}</div></div>
+        <h1>${esc(opt.titel || '')}</h1>
+        <p>Liebe Eltern von ${esc(kind)},</p>
+        <p>ich hoffe, ${esc(s.vorname || 'Ihr Kind')} hat die ${esc(fahrt.name)} genauso genossen wie wir! Inzwischen liegen alle Rechnungen vor, sodass ich Ihnen heute die Abrechnung schicken kann. Für ${esc(s.vorname || 'Ihr Kind')} sind folgende Kosten entstanden:</p>
+        ${opt.vorlaeufig ? '<p class="hinweis">Vorläufige Abrechnung: einzelne Rechnungen stehen noch aus.</p>' : ''}
+        <table class="kosten"><tbody>${b.posten.map((p) => zeile(p.titel, p.cent)).join('')}${zeile('Gesamtkosten', b.kostenCent, true)}
+          ${zeile('Von Ihnen gezahlt', b.einzahlungCent)}${zeile(r >= 0 ? 'Differenz (Rückzahlung)' : 'Differenz (Nachzahlung)', Math.abs(r), true)}</tbody></table>
+        ${text}
+        <p>${esc(opt.schluss || '')}</p>
+        <p>Vielen Dank für Ihre Unterstützung rund um die Fahrt!</p>
+        <p>Herzliche Grüße</p><p class="name">${esc(plan.lehrkraft || '')}</p>
+      </section>`;
+    }).join('');
+    return `<!DOCTYPE html><html lang="de"><head><meta charset="utf-8"><title>${esc(opt.titel || 'Abrechnung')}</title><style>
+      @page { size: A4; margin: 18mm 22mm 18mm 25mm; }
+      body { font: 11pt/1.45 "Segoe UI", system-ui, -apple-system, Arial, sans-serif; color: #111; margin: 0; }
+      .brief { page-break-after: always; } .brief:last-child { page-break-after: auto; }
+      .kopf { display: flex; justify-content: space-between; border-bottom: 1px solid #999; padding-bottom: 3mm; margin-bottom: 10mm; }
+      .schule { font-size: 14pt; font-weight: 700; } .adr { font-size: 9.5pt; color: #333; }
+      h1 { font-size: 14pt; margin: 0 0 6mm; }
+      table.kosten { width: 100%; border-collapse: collapse; margin: 4mm 0 6mm; }
+      table.kosten td { padding: 1.6mm 2mm; border-bottom: 0.5pt solid #bbb; vertical-align: top; }
+      table.kosten td.n { text-align: right; white-space: nowrap; width: 32mm; }
+      table.kosten tr.summe td { font-weight: 700; border-top: 1pt solid #111; }
+      .hinweis { color: #a26a00; font-weight: 600; }
+      .ruecklauf { border: 1pt dashed #666; padding: 4mm; margin: 6mm 0; }
+      .ruecklauf .feld { border-bottom: 0.6pt solid #111; height: 9mm; margin-top: 3mm; font-size: 8.5pt; color: #555; display: flex; align-items: flex-end; }
+      .name { margin-top: 10mm; }
+    </style></head><body>${seiten}</body></html>`;
+  }
+
+  const api = { elternbriefe, verpflegung, genehmigung, teilnehmerliste, versicherung, skimaterial, abrechnung, zimmer, sportarten, esc, dat };
   if (typeof module !== 'undefined' && module.exports) module.exports = api; else root.KfPdf = api;
 })(typeof window !== 'undefined' ? window : globalThis);

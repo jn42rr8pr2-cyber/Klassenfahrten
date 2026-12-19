@@ -57,3 +57,4 @@ MIT, © 2026 Felix Bartels (siehe LICENSE).
 ### Neu in 0.3.5
 - Abrechnung: Haken „Amt“ je Schüler/in. Ist er gesetzt, steht statt IBAN/Kontoinhaber ein Feld für das zuständige Amt (auch im Abrechnungs-PDF).
 - Teilnehmende: Spalten „E-Mail Eltern“ und „Telefon Eltern“ (auch beim Excel/CSV-Import erkannt).
+- PDF-Export: Abrechnungsbrief an die Eltern (eine Seite je Schüler/in, Text je nach Fall: Überweisung aufs angegebene Konto, Bitte um Bankverbindung, Amt, Nachzahlung) und Rückzahlungsliste als CSV (Schüler/in, IBAN, Kontoinhaber, Betrag, Verwendungszweck, Amt). Schulkonto-IBAN für Nachzahlungen unter Dienststelle.
