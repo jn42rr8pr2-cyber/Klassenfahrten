@@ -356,3 +356,13 @@ test('TOTP nach RFC 6238 und Notfallcodes', () => {
   const c = T.notfallcodes(); assert.equal(c.length, 10); assert.match(c[0], /^[A-Z2-9]{5}-[A-Z2-9]{5}$/);
   assert.equal(T.notfallHash(c[0].toLowerCase().replace('-', ' ')), T.notfallHash(c[0]));
 });
+
+test('Leere Zimmerliste zum Eintragen', () => {
+  const plan = V.neuerPlan(); const f = plan.fahrten[0];
+  f.zimmer = [{ id: 'z1', name: '7', betten: '3', art: 'm' }, { id: 'z2', name: '8', betten: '4', art: 'w' }];
+  f.schueler.push({ id: 'a', nachname: 'Geheim', vorname: 'Tom', teilnahme: 'ja', zimmerId: 'z1' });
+  const h = P.zimmerLeer(plan, f);
+  assert.ok(h.includes('Jungenzimmer (1 Zimmer, 3 Betten)') && h.includes('Mädchenzimmer (1 Zimmer, 4 Betten)'));
+  assert.equal((h.match(/<li><\/li>/g) || []).length, 7);
+  assert.ok(!h.includes('Geheim') && !h.includes('Tom'));
+});

@@ -859,15 +859,16 @@
         <select id="sportWahl"><option value="">Ski und Snowboard (je eine Seite)</option><option value="Ski">nur Ski</option><option value="Snowboard">nur Snowboard</option><option value="ohne">ohne Angabe</option></select>
         <button class="primary" data-a="pdfSport" ${tn.length ? '' : 'disabled'}>PDF …</button></div>` : ''}
       ${zeile('pdfEssen', 'Verpflegung für die Unterkunft', `Anzahl vegetarisch/vegan und Liste mit Essenshinweisen. Vegetarisch: ${tn.filter((s) => s.vegetarisch && !s.vegan).length}, vegan: ${tn.filter((s) => s.vegan).length}, mit Hinweis: ${tn.filter((s) => s.essen).length}.`)}
+      ${zeile('pdfZiLeer', 'Zimmerliste zum Eintragen', 'Leere Liste je Jungen- und Mädchenzimmer mit Zimmernummer und Bettenzahl zum handschriftlichen Ausfüllen.', (fahrt().zimmer || []).length ? '' : 'Noch keine Zimmer angelegt (Reiter „Zimmer“).')}
       ${zeile('pdfZi', 'Zimmeraufteilung', 'Je eine Seite Jungen- und Mädchenzimmer, nur Vornamen (Bearbeitung im Reiter „Zimmer“).', (fahrt().zimmer || []).length ? (tn.filter((s) => !(fahrt().zimmer || []).some((z) => z.id === s.zimmerId)).length ? `${tn.filter((s) => !(fahrt().zimmer || []).some((z) => z.id === s.zimmerId)).length} noch ohne Zimmer.` : '') : 'Noch keine Zimmer angelegt.')}
       ${zeile('pdfAbr', 'Abrechnung', 'Rechnungen, Einzahlungen, Kosten und Rück-/Nachzahlung je Schüler/in.')}
     </div>`;
   }
   async function pdf(art) {
     const f = fahrt();
-    const html = { pdfZi: () => P.zimmer(plan, f), pdfEssen: () => P.verpflegung(plan, f), pdfSport: () => P.sportarten(plan, f, ($('#sportWahl') || {}).value || ''), pdfTn: () => P.teilnehmerliste(plan, f, begleitPersonen(f)), pdfVers: () => P.versicherung(plan, f), pdfSki: () => P.skimaterial(plan, f), pdfAbr: () => P.abrechnung(plan, f, A.berechne(f), A) }[art]();
+    const html = { pdfZi: () => P.zimmer(plan, f), pdfZiLeer: () => P.zimmerLeer(plan, f), pdfEssen: () => P.verpflegung(plan, f), pdfSport: () => P.sportarten(plan, f, ($('#sportWahl') || {}).value || ''), pdfTn: () => P.teilnehmerliste(plan, f, begleitPersonen(f)), pdfVers: () => P.versicherung(plan, f), pdfSki: () => P.skimaterial(plan, f), pdfAbr: () => P.abrechnung(plan, f, A.berechne(f), A) }[art]();
     const sw = ($('#sportWahl') || {}).value;
-    const titel = { pdfEssen: 'Verpflegung', pdfZi: 'Zimmeraufteilung', pdfSport: sw && sw !== 'ohne' ? `Teilnehmerliste ${sw}` : 'Teilnehmerliste Sportart', pdfTn: 'Teilnehmerliste', pdfVers: 'Reiseversicherung', pdfSki: 'Skimaterial', pdfAbr: 'Abrechnung' }[art];
+    const titel = { pdfEssen: 'Verpflegung', pdfZi: 'Zimmeraufteilung', pdfZiLeer: 'Zimmerliste zum Eintragen', pdfSport: sw && sw !== 'ohne' ? `Teilnehmerliste ${sw}` : 'Teilnehmerliste Sportart', pdfTn: 'Teilnehmerliste', pdfVers: 'Reiseversicherung', pdfSki: 'Skimaterial', pdfAbr: 'Abrechnung' }[art];
     const datei = await api('export-pdf', html, dateiname(titel), await verschl(titel));
     if (datei) { gespeichertToast('PDF'); api('show-file', datei).catch(() => {}); }
   }
@@ -1195,7 +1196,7 @@
       if (f) { gespeichertToast('Beleg'); api('show-file', f).catch(() => {}); }
     },
     belegWeg: (b, x) => bestaetige('Beleg entfernen', `Beleg „${esc(x.beleg.name)}“ entfernen?`, 'Entfernen', () => { x.beleg = null; geaendert(); render(); }),
-    pdfTn: () => pdf('pdfTn'), pdfVers: () => pdf('pdfVers'), pdfSki: () => pdf('pdfSki'), pdfAbr: () => pdf('pdfAbr'), pdfZi: () => pdf('pdfZi'), pdfEssen: () => pdf('pdfEssen'), pdfSport: () => pdf('pdfSport'),
+    pdfTn: () => pdf('pdfTn'), pdfVers: () => pdf('pdfVers'), pdfSki: () => pdf('pdfSki'), pdfAbr: () => pdf('pdfAbr'), pdfZi: () => pdf('pdfZi'), pdfZiLeer: () => pdf('pdfZiLeer'), pdfEssen: () => pdf('pdfEssen'), pdfSport: () => pdf('pdfSport'),
     exportPw: () => dialog('Export-Passwort', `<p class="muted small">Mit diesem Passwort werden PDF- und Excel-Exporte geschützt. Es wird verschlüsselt in der Planung gespeichert und ist unabhängig vom Passwort der Planung.</p>
       <label>Neues Export-Passwort <input type="password" name="a" autocomplete="new-password"></label>
       <label>Wiederholen <input type="password" name="b" autocomplete="new-password"></label>`,

@@ -68,13 +68,15 @@
     const u = String(fahrt.unterkunft || '').trim();
     const unterkunft = u ? (/hotel|haus|heim|gasthof|resort|camp|zentrum/i.test(u.split(/\s+/)[0]) ? ` in das ${u}` : ` (Unterkunft: ${u})`) : '';
     const zeile = (p, i) => `<tr><td class="nr">${i + 1}</td><td>${esc(p.nachname)}</td><td>${esc(p.vorname)}</td><td>${dat(p.geburtsdatum)}</td></tr>`;
+    const klein = tn.length + bg.length > 30; // ab 30 Personen kompakter, damit z. B. 3 + 35 auf eine Seite passen
     const tabelle = (liste) => `<table class="tl"><colgroup><col style="width:10mm"><col style="width:32%"><col style="width:32%"><col></colgroup>
       <thead><tr><th>Nr.</th><th>Nachname</th><th>Vorname</th><th>Geburtsdatum</th></tr></thead><tbody>${liste.map(zeile).join('')}</tbody></table>`;
     return `<!DOCTYPE html><html lang="de"><head><meta charset="utf-8"><title>Teilnehmerliste</title><style>${CSS}
-      body { font-size: 10.5pt; } p { margin: 0 0 3mm; }
-      .tl { margin: 1mm 0 6mm; font-size: 9.5pt; } .tl th, .tl td { border: 0.6pt solid #000; padding: 0.8mm 1.5mm; }
+      @page { size: A4; margin: 10mm 12mm 10mm; }
+      body { font-size: 10pt; line-height: 1.25; } p { margin: 0 0 1.5mm; }
+      .tl { margin: 0.5mm 0 3mm; font-size: ${klein ? 9 : 9.5}pt; line-height: 1.15; } .tl th, .tl td { border: 0.6pt solid #000; padding: ${klein ? '0.45mm' : '0.6mm'} 1.5mm; }
       .tl th { background: none; } .tl td.nr { color: #000; } .tl tbody tr:nth-child(even) td { background: #d9d9d9; }
-      .gen { margin-top: 6mm; page-break-inside: avoid; } .gen .linie { margin-top: 22mm; width: 95mm; border-top: 0.8pt solid #000; padding-top: 1mm; }
+      .gen { margin-top: 3mm; page-break-inside: avoid; } .gen .linie { margin-top: 14mm; width: 95mm; border-top: 0.8pt solid #000; padding-top: 1mm; }
       </style></head><body>
       <p>Teilnehmerliste ${esc(schuleGenitiv(schule))}</p>
       <p>Für die ${esc(fahrt.name || 'Fahrt')}${esc(zeit)}${fahrt.ziel ? ' nach ' + esc(fahrt.ziel) : ''}${esc(unterkunft)}:</p>
@@ -159,6 +161,25 @@
       ${l.length ? `<div class="zigrid">${l.map(block).join('')}</div>` : '<p class="hinweis">Keine Zimmer dieser Art angelegt.</p>'}</div>`);
     const ohne = tn.filter((s) => !zi.some((z) => z.id === s.zimmerId)).length;
     return seite('Zimmeraufteilung', plan, fahrt, css + seiten.join('') + (ohne ? `<p class="hinweis">${ohne} Teilnehmende noch ohne Zimmer.</p>` : ''));
+  }
+
+  // 5b. Leere Zimmerliste zum handschriftlichen Eintragen (keine Namen)
+  function zimmerLeer(plan, fahrt) {
+    const zi = fahrt.zimmer || [];
+    const block = (z) => {
+      const n = Math.max(1, parseInt(z.betten, 10) || 4);
+      return `<div class="zi"><div class="zikopf"><b>Zimmer ${esc(z.name)}</b><span>${n} ${n === 1 ? 'Bett' : 'Betten'}${z.notiz ? ' · ' + esc(z.notiz) : ''}</span></div>
+        <ol>${Array.from({ length: n }, () => '<li></li>').join('')}</ol></div>`;
+    };
+    const gruppen = [['m', 'Jungenzimmer'], ['w', 'Mädchenzimmer'], ['', 'Weitere Zimmer']]
+      .map(([art, titel]) => [titel, zi.filter((z) => (z.art || '') === art)])
+      .filter(([titel, l]) => l.length || titel !== 'Weitere Zimmer');
+    const css = `<style>.zigrid{display:grid;grid-template-columns:1fr 1fr;gap:5mm}.zi{border:0.8pt solid #444;border-radius:2mm;padding:2mm 3mm;page-break-inside:avoid}
+      .zikopf{display:flex;justify-content:space-between;border-bottom:0.8pt solid #444;margin-bottom:1mm;font-size:12pt}.zikopf span{font-size:11pt}
+      .zi ol{margin:0;padding-left:6mm}.zi li{height:8mm;border-bottom:0.5pt solid #999}.zh{font-size:14pt;margin:0 0 3mm}</style>`;
+    const seiten = gruppen.map(([titel, l], i) => `<div style="${i ? 'page-break-before:always' : ''}"><h2 class="zh">${titel} (${l.length} Zimmer, ${l.reduce((a, z) => a + (parseInt(z.betten, 10) || 4), 0)} Betten)</h2>
+      ${l.length ? `<div class="zigrid">${l.map(block).join('')}</div>` : '<p class="hinweis">Keine Zimmer dieser Art angelegt.</p>'}</div>`);
+    return seite('Zimmerliste zum Eintragen', plan, fahrt, css + seiten.join(''), 'Zum handschriftlichen Eintragen. Ausgefüllt enthält die Liste personenbezogene Daten: nach der Fahrt vernichten.');
   }
 
   // 6. Gruppenliste nach Sportart (Ski / Snowboard), je Sportart eine Seite
@@ -276,6 +297,6 @@
     </style></head><body>${seiten}</body></html>`;
   }
 
-  const api = { elternbriefe, verpflegung, genehmigung, teilnehmerliste, versicherung, skimaterial, abrechnung, zimmer, sportarten, esc, dat };
+  const api = { elternbriefe, verpflegung, genehmigung, teilnehmerliste, versicherung, skimaterial, abrechnung, zimmer, zimmerLeer, sportarten, esc, dat };
   if (typeof module !== 'undefined' && module.exports) module.exports = api; else root.KfPdf = api;
 })(typeof window !== 'undefined' ? window : globalThis);
