@@ -76,25 +76,23 @@
     try {
       const s = await api('start');
       pfad = s.pfad;
-      $('#pwMerken').disabled = !s.merkenMoeglich;
-      if (!s.merkenMoeglich) $('#pwMerken').checked = false;
       if (s.status === 'geladen') return geoeffnet(s.plan, s.pfad);
       if (s.status === 'neu') return zeigeSperre('neu', `Es gibt noch keine Planung unter ${s.pfad}. Lege ein Passwort fest (mind. 8 Zeichen). Ohne Passwort kann die Datei nicht geöffnet werden – bitte gut aufbewahren.`);
       zeigeSperre('passwort', `Datei: ${s.pfad}`, s.meldung);
     } catch (e) { zeigeSperre('passwort', '', e.message); }
   }
   $('#btnSperrOk').onclick = async () => {
-    const pw = $('#pw1').value, merken = $('#pwMerken').checked;
+    const pw = $('#pw1').value;
     try {
       if (sperrModus === 'neu') {
         if (pw.length < 8) throw new Error('Das Passwort muss mindestens 8 Zeichen haben.');
         if (pw !== $('#pw2').value) throw new Error('Die Passwörter stimmen nicht überein.');
         const p = V.neuerPlan(); p.aktiv = p.fahrten[0].id;
-        const pf = await api('neu-anlegen', pw, merken, p);
+        const pf = await api('neu-anlegen', pw, p);
         geoeffnet(p, pf); toast('Neue Planung angelegt.');
       } else {
         $('#btnSperrOk').disabled = true;
-        const r = await api('entsperren', pw, merken);
+        const r = await api('entsperren', pw);
         geoeffnet(r.plan, r.pfad);
       }
     } catch (e) { $('#sperrFehler').hidden = false; $('#sperrFehler').textContent = e.message; }
@@ -117,7 +115,6 @@
       <button type="button" data-m="oeffnen">Andere Planung öffnen …</button><span class="muted small">Vorhandene .kfp-Datei wählen.</span>
       <button type="button" data-m="neu">Neue Planung …</button><span class="muted small">Leere Planung in einer neuen Datei.</span>
       <button type="button" data-m="pw">Passwort ändern …</button><span class="muted small"></span>
-      <button type="button" data-m="vergessen">Gemerktes Passwort vergessen</button><span class="muted small">Beim nächsten Start wird nach dem Passwort gefragt.</span>
       <button type="button" data-m="sperren">Jetzt sperren</button><span class="muted small">Planung schließen, Passwort erneut eingeben.</span>
     </div>`, [['Schließen']], async (form) => {
     form.onclick = async (e) => {
@@ -128,8 +125,7 @@
         if (m === 'unter') { const p = await api('speichern-unter', plan); if (p) { pfad = p; $('#pfad').textContent = p; toast('Gespeichert unter ' + p); } }
         if (m === 'oeffnen') $('#btnAndereDatei').click();
         if (m === 'neu') $('#btnNeueDatei').click();
-        if (m === 'vergessen') { await api('passwort-vergessen'); toast('Passwort wird nicht mehr gemerkt.'); }
-        if (m === 'sperren') { await api('passwort-vergessen'); plan = null; $('#main').innerHTML = ''; zeigeSperre('passwort', `Datei: ${pfad}`); }
+        if (m === 'sperren') { await api('sperren'); plan = null; $('#main').innerHTML = ''; zeigeSperre('passwort', `Datei: ${pfad}`); }
         if (m === 'pw') passwortAendern();
       } catch (err) { fehler(err); }
     };
@@ -139,10 +135,10 @@
       <label>Altes Passwort <input name="alt" type="password"></label>
       <label>Neues Passwort <input name="neu" type="password"></label>
       <label>Neues Passwort wiederholen <input name="neu2" type="password"></label>
-      <label class="check"><input name="merken" type="checkbox" checked> auf diesem Gerät merken</label>`,
+`,
     [['Abbrechen'], ['Ändern', 'primary', async (d) => {
       if (d.neu !== d.neu2) throw new Error('Die neuen Passwörter stimmen nicht überein.');
-      await api('passwort-aendern', d.alt, d.neu, !!d.merken, plan);
+      await api('passwort-aendern', d.alt, d.neu, plan);
       toast('Passwort geändert. Auf anderen Geräten neu eingeben.');
     }]]);
   }
@@ -637,7 +633,7 @@
       <ul class="liste">
         <li>Die Planung liegt nur in <b>einer verschlüsselten Datei</b> (AES-256-GCM, Schlüssel aus deinem Passwort mit scrypt). Ohne Passwort ist sie nicht lesbar, auch nicht in iCloud.</li>
         <li>Das Programm baut <b>keine Internetverbindung</b> auf. Daten verlassen den Rechner nur als PDF, die du selbst speicherst.</li>
-        <li>„Passwort merken“ legt das Passwort mit dem Schutz des Betriebssystems ab (Windows: DPAPI, macOS: Schlüsselbund). Auf geteilten Rechnern nicht merken und „Datei → Jetzt sperren“ nutzen.</li>
+        <li>Das Passwort wird bei jedem Start abgefragt und nirgends gespeichert. Beim Verlassen des Rechners „Datei → Jetzt sperren“ nutzen.</li>
         <li>Nur erforderliche Daten erfassen (Datenminimierung, Art. 5 DSGVO). Keine Gesundheitsdaten.</li>
         <li>Nach Abschluss der Fahrt und der Abrechnung die Daten löschen. Aufbewahrungsfristen für die Abrechnung (Schulverwaltung) beachten: dafür genügt das Abrechnungs-PDF.</li>
         <li>Neben der Datei liegt eine Sicherung der vorigen Fassung (<code>.kfp.bak</code>, ebenfalls verschlüsselt).</li>

@@ -17,14 +17,14 @@ Entwicklung: `npm install`, `npm start`, `npm test`.
 ## Speichern
 
 - Die ganze Planung steht in **einer verschlüsselten Datei** (`Klassenfahrten.kfp`, Standard: Ordner Downloads, änderbar über „Datei …“ → „Speicherort ändern“, z. B. iCloud Drive).
-- Jede Änderung wird sofort gespeichert. Beim Start wird der letzte Stand automatisch geöffnet, wenn das Passwort auf dem Gerät gemerkt ist; sonst wird nach dem Passwort gefragt.
+- Jede Änderung wird sofort gespeichert. Beim Start wird der letzte Stand geöffnet, nachdem das Passwort eingegeben wurde (es wird nie gespeichert).
 - Neben der Datei liegt die vorige Fassung als `.kfp.bak` (ebenfalls verschlüsselt).
 - Das Passwort lässt sich nicht wiederherstellen.
 
 ## Datenschutz und Sicherheit
 
 - Verschlüsselung: AES-256-GCM, Schlüssel per scrypt (N = 2^17) aus dem Passwort. Die Datei ist auf jedem Gerät mit dem Passwort lesbar, ohne Passwort nicht – auch nicht in der Cloud.
-- „Passwort merken“ speichert das Passwort mit dem Schutz des Betriebssystems (Windows: DPAPI, macOS: Schlüsselbund). Auf geteilten Rechnern nicht merken.
+- Das Passwort wird bei jedem Start abgefragt und nicht gespeichert (ein in v0.3.0 gemerktes Passwort wird beim Start gelöscht).
 - Keine Netzwerkzugriffe (alle Anfragen außer lokalen Dateien werden blockiert), contextIsolation, Sandbox, feste Funktionsliste (`preload.js`), keine Navigation.
 - Datenminimierung: nur Daten für Teilnehmerliste, Versicherung und Skiverleih. Keine Gesundheitsdaten.
 - Reiter „Datenschutz“: Skidaten löschen, Belege entfernen, Fahrt zurücksetzen.

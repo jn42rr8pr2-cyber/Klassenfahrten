@@ -1,5 +1,5 @@
 // Klassenfahrten – Hauptprozess (Electron)
-const { app, BrowserWindow, ipcMain, dialog, shell, safeStorage, session } = require('electron');
+const { app, BrowserWindow, ipcMain, dialog, shell, session } = require('electron');
 const path = require('path');
 const fs = require('fs');
 const K = require('./src/krypto');
@@ -56,18 +56,6 @@ function einstSetzen(neu) {
 }
 const planPfad = () => einst().pfad || path.join(app.getPath('downloads'), STANDARD_NAME);
 
-// Passwort auf diesem Gerät merken (Windows: DPAPI, macOS: Schlüsselbund) – nur wenn gewünscht.
-function passwortMerken(pw) {
-  if (!safeStorage.isEncryptionAvailable()) return false;
-  einstSetzen({ passwort: safeStorage.encryptString(pw).toString('base64') });
-  return true;
-}
-function gemerktesPasswort() {
-  const p = einst().passwort;
-  if (!p || !safeStorage.isEncryptionAvailable()) return null;
-  try { return safeStorage.decryptString(Buffer.from(p, 'base64')); } catch (e) { return null; }
-}
-
 // ---------- Speichern / Laden ----------
 let sk = null;          // abgeleiteter Schlüssel der offenen Datei
 const MAX_PLAN = 300e6;
@@ -91,32 +79,21 @@ function lies(pfad, pw) {
   return r.daten;
 }
 
-// Start: letzten Speicherstand automatisch einlesen
+// Start: letzten Speicherstand öffnen – das Passwort wird immer abgefragt und nie gespeichert.
 handle('start', async () => {
+  if (einst().passwort) einstSetzen({ passwort: undefined });   // früher gemerktes Passwort (bis v0.3.0) löschen
   const pfad = planPfad();
-  const info = { pfad, merkenMoeglich: safeStorage.isEncryptionAvailable(), gemerkt: !!einst().passwort };
-  if (!fs.existsSync(pfad)) return { ...info, status: 'neu' };
-  const pw = gemerktesPasswort();
-  if (pw) {
-    try { return { ...info, status: 'geladen', plan: lies(pfad, pw) }; }
-    catch (e) { return { ...info, status: 'passwort', meldung: e.code === 'PASSWORT' ? 'Das gemerkte Passwort passt nicht mehr (wurde es auf einem anderen Gerät geändert?).' : e.message }; }
-  }
-  return { ...info, status: 'passwort' };
+  return { pfad, status: fs.existsSync(pfad) ? 'passwort' : 'neu' };
 });
 
-handle('entsperren', async (pw, merken) => {
-  const plan = lies(planPfad(), pw);
-  if (merken) passwortMerken(pw); else einstSetzen({ passwort: undefined });
-  return { plan, pfad: planPfad() };
-});
+handle('entsperren', async (pw) => ({ plan: lies(planPfad(), pw), pfad: planPfad() }));
 
 // Neue Datei am aktuellen Speicherort anlegen (nur wenn dort noch keine liegt)
-handle('neu-anlegen', async (pw, merken, plan) => {
+handle('neu-anlegen', async (pw, plan) => {
   if (String(pw).length < 8) throw new Error('Das Passwort muss mindestens 8 Zeichen haben.');
   if (fs.existsSync(planPfad())) throw new Error('Am Speicherort liegt bereits eine Datei.');
   sk = K.neuerSchluessel(pw);
   schreibe(planPfad(), plan);
-  if (merken) passwortMerken(pw); else einstSetzen({ passwort: undefined });
   return planPfad();
 });
 
@@ -142,9 +119,8 @@ handle('datei-waehlen', async () => {
   });
   if (r.canceled || !r.filePaths[0]) return null;
   sk = null;
-  const gemerkt = einst().passwort;
-  einstSetzen({ pfad: r.filePaths[0], passwort: undefined });
-  return { pfad: r.filePaths[0], warGemerkt: !!gemerkt };
+  einstSetzen({ pfad: r.filePaths[0] });
+  return { pfad: r.filePaths[0] };
 });
 
 // Standardpfad (Downloads) wiederherstellen bzw. neuen leeren Ort wählen
@@ -156,22 +132,21 @@ handle('neue-datei-ort', async () => {
   if (r.canceled || !r.filePath) return null;
   if (fs.existsSync(r.filePath)) throw new Error('Dort liegt bereits eine Datei. Bitte einen anderen Namen wählen oder die Datei öffnen.');
   sk = null;
-  einstSetzen({ pfad: r.filePath, passwort: undefined });
+  einstSetzen({ pfad: r.filePath });
   return r.filePath;
 });
 
-handle('passwort-aendern', async (alt, neu, merken, plan) => {
+handle('passwort-aendern', async (alt, neu, plan) => {
   if (String(neu).length < 8) throw new Error('Das neue Passwort muss mindestens 8 Zeichen haben.');
   K.entschluesseln(fs.readFileSync(planPfad()), alt);   // prüft das alte Passwort
   sk = K.neuerSchluessel(neu);
   schreibe(planPfad(), plan);
   const bak = planPfad() + '.bak';
   if (fs.existsSync(bak)) fs.rmSync(bak, { force: true });  // Sicherung mit altem Passwort entfernen
-  if (merken) passwortMerken(neu); else einstSetzen({ passwort: undefined });
   return true;
 });
 
-handle('passwort-vergessen', async () => { einstSetzen({ passwort: undefined }); return true; });
+handle('sperren', async () => { sk = null; return true; });
 
 // ---------- Import / Belege ----------
 const MAX_DATEI = 20e6;

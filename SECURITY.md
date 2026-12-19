@@ -13,7 +13,7 @@ Nur die jeweils neueste Version (Releases) erhält Korrekturen.
 
 - Das Programm arbeitet nur lokal und baut keine Netzwerkverbindungen auf.
 - Die Planung liegt in einer mit Passwort verschlüsselten Datei (AES-256-GCM, scrypt).
-  Das Passwort kann optional per Electron safeStorage auf dem Gerät gemerkt werden.
+  Das Passwort wird bei jedem Start abgefragt und nicht gespeichert.
   PDF-Exporte und gespeicherte Belege sind unverschlüsselt.
 - Oberfläche mit contextIsolation, Sandbox, fester Funktionsliste (preload.js) und ohne Navigation.
 - Importdateien höchstens 20 MB, Belege höchstens 10 MB.
