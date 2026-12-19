@@ -55,7 +55,11 @@ MIT, © 2026 Felix Bartels (siehe LICENSE).
 - Teilnehmende: Spalte mit aktuellem Alter, 🎂 bei Geburtstag während der Fahrt (auch im Überblick).
 - Import: Spalte „m/w/d/o“ wird als Geschlecht erkannt.
 
-### Neu in 0.4.1
+### Neu in 0.4.2
+
+- Teilnehmerliste für die Schulleitung passt bis etwa 4 Begleitpersonen und 40 SuS auf eine Seite (kompakteres Layout ab 30 Personen).
+
+## Neu in 0.4.1
 
 - Zimmer: Filter „Alle / Mädchen / Jungen“. Jedes Zimmer bekommt die Angabe Mädchen oder Jungen; im Filter erscheinen nur passende Zimmer und Teilnehmende (divers/ohne Angabe immer). Neue Zimmer übernehmen den aktiven Filter. ⚠ markiert unpassende Zuteilungen.
 - PDF Zimmeraufteilung: je eine Seite Jungenzimmer und Mädchenzimmer, nur Vornamen (bei gleichem Vornamen mit Nachnamen-Initial).

@@ -68,13 +68,15 @@
     const u = String(fahrt.unterkunft || '').trim();
     const unterkunft = u ? (/hotel|haus|heim|gasthof|resort|camp|zentrum/i.test(u.split(/\s+/)[0]) ? ` in das ${u}` : ` (Unterkunft: ${u})`) : '';
     const zeile = (p, i) => `<tr><td class="nr">${i + 1}</td><td>${esc(p.nachname)}</td><td>${esc(p.vorname)}</td><td>${dat(p.geburtsdatum)}</td></tr>`;
+    const klein = tn.length + bg.length > 30; // ab 30 Personen kompakter, damit z. B. 3 + 35 auf eine Seite passen
     const tabelle = (liste) => `<table class="tl"><colgroup><col style="width:10mm"><col style="width:32%"><col style="width:32%"><col></colgroup>
       <thead><tr><th>Nr.</th><th>Nachname</th><th>Vorname</th><th>Geburtsdatum</th></tr></thead><tbody>${liste.map(zeile).join('')}</tbody></table>`;
     return `<!DOCTYPE html><html lang="de"><head><meta charset="utf-8"><title>Teilnehmerliste</title><style>${CSS}
-      body { font-size: 10.5pt; } p { margin: 0 0 3mm; }
-      .tl { margin: 1mm 0 6mm; font-size: 9.5pt; } .tl th, .tl td { border: 0.6pt solid #000; padding: 0.8mm 1.5mm; }
+      @page { size: A4; margin: 10mm 12mm 10mm; }
+      body { font-size: 10pt; line-height: 1.25; } p { margin: 0 0 1.5mm; }
+      .tl { margin: 0.5mm 0 3mm; font-size: ${klein ? 9 : 9.5}pt; line-height: 1.15; } .tl th, .tl td { border: 0.6pt solid #000; padding: ${klein ? '0.45mm' : '0.6mm'} 1.5mm; }
       .tl th { background: none; } .tl td.nr { color: #000; } .tl tbody tr:nth-child(even) td { background: #d9d9d9; }
-      .gen { margin-top: 6mm; page-break-inside: avoid; } .gen .linie { margin-top: 22mm; width: 95mm; border-top: 0.8pt solid #000; padding-top: 1mm; }
+      .gen { margin-top: 3mm; page-break-inside: avoid; } .gen .linie { margin-top: 14mm; width: 95mm; border-top: 0.8pt solid #000; padding-top: 1mm; }
       </style></head><body>
       <p>Teilnehmerliste ${esc(schuleGenitiv(schule))}</p>
       <p>Für die ${esc(fahrt.name || 'Fahrt')}${esc(zeit)}${fahrt.ziel ? ' nach ' + esc(fahrt.ziel) : ''}${esc(unterkunft)}:</p>
