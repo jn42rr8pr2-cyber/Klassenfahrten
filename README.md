@@ -55,7 +55,11 @@ MIT, © 2026 Felix Bartels (siehe LICENSE).
 - Teilnehmende: Spalte mit aktuellem Alter, 🎂 bei Geburtstag während der Fahrt (auch im Überblick).
 - Import: Spalte „m/w/d/o“ wird als Geschlecht erkannt.
 
-### Neu in 0.4.3
+### Neu in 0.4.4
+
+- Knopf „🔒 Sperren“ oben rechts: speichert, schließt die Planung und verlangt zum Öffnen wieder Passwort und (falls eingerichtet) den Authenticator-Code.
+
+## Neu in 0.4.3
 
 - Checkliste: Knopf „… neue Standard-Schritte ergänzen“ fügt Punkte aus der aktuellen Standard-Checkliste, die in einer älteren Planung fehlen, als offen an passender Stelle ein. Erledigte und eigene Punkte bleiben unverändert.
 

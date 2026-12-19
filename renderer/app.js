@@ -181,6 +181,7 @@
   $('#pfad').onclick = () => api('show-file', pfad).catch(fehler);
 
   // ---------- Datei-Menü ----------
+  $('#btnSperren').onclick = () => sperrenJetzt().catch((e) => toast('Sperren nicht möglich: ' + e.message));
   $('#btnDatei').onclick = () => dialog('Datei', `
     <p class="muted small">Die Planung wird bei jeder Änderung automatisch verschlüsselt gespeichert (AES-256, Passwort).<br>Speicherort: <code>${esc(pfad)}</code></p>
     <div class="menue">
