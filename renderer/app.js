@@ -102,11 +102,15 @@
   function zeigeSperre(modus, text, fehlertext) {
     sperrModus = modus;
     $('#sperre').hidden = false;
-    $('#sperrTitel').textContent = modus === 'neu' ? 'Neue Planung anlegen' : 'Planung entsperren';
+    $('#sperrTitel').textContent = modus === 'neu' ? 'Neue Planung anlegen' : modus === 'code' ? 'Bestätigungscode' : 'Planung entsperren';
+    const code = modus === 'code';
+    $('#pw1Label').textContent = code ? 'Code aus der Authenticator-App' : 'Passwort';
+    $('#pw1').type = code ? 'text' : 'password'; $('#pw1').inputMode = code ? 'numeric' : 'text';
+    $('#pw1').autocomplete = code ? 'one-time-code' : 'off';
     $('#sperrText').textContent = text || '';
     $('#sperrFehler').hidden = !fehlertext; $('#sperrFehler').textContent = fehlertext || '';
     $('#pw2Zeile').hidden = modus !== 'neu';
-    $('#btnSperrOk').textContent = modus === 'neu' ? 'Anlegen' : 'Entsperren';
+    $('#btnSperrOk').textContent = modus === 'neu' ? 'Anlegen' : code ? 'Bestätigen' : 'Entsperren';
     $('#pw1').value = ''; $('#pw2').value = '';
     setTimeout(() => $('#pw1').focus(), 30);
   }
@@ -152,7 +156,14 @@
         geoeffnet(p, pf); toast('Neue Planung angelegt.');
       } else {
         $('#btnSperrOk').disabled = true;
+        if (sperrModus === 'code') {
+          const r = await api('zf-code', pw);
+          geoeffnet(r.plan, r.pfad); ohneVerschl = false;
+          if (r.notfall) setTimeout(() => toast(`Notfallcode verbraucht – noch ${r.notfallRest} übrig.${r.notfallRest < 3 ? ' Bitte unter Datei → „Zwei-Faktor …“ neue erzeugen.' : ''}`, 6000), 500);
+          return;
+        }
         const r = await api('entsperren', pw);
+        if (r.zweiFaktor) return zeigeSperre('code', 'Gib den 6-stelligen Code aus deiner Authenticator-App ein (oder einen Notfallcode).');
         geoeffnet(r.plan, r.pfad);
         ohneVerschl = false;
         if (V.passwortFehler(pw)) setTimeout(() => toast(`Hinweis: Das Passwort der Planung erfüllt die neuen Regeln nicht (${V.PASSWORT_REGEL}). Bitte über Datei → „Passwort ändern …“ ändern.`), 800);
@@ -176,6 +187,7 @@
       <button type="button" data-m="unter">Speicherort ändern …</button><span class="muted small">Planung an einen neuen Ort (z. B. iCloud Drive) verschieben und dort weiterarbeiten.</span>
       <button type="button" data-m="oeffnen">Andere Planung öffnen …</button><span class="muted small">Vorhandene .kfp-Datei wählen.</span>
       <button type="button" data-m="neu">Neue Planung …</button><span class="muted small">Leere Planung in einer neuen Datei.</span>
+      <button type="button" data-m="zf">Zwei-Faktor (Authenticator) …</button><span class="muted small">Beim Öffnen zusätzlich einen Code aus Google Authenticator o. Ä. abfragen.</span>
       <button type="button" data-m="pw">Passwort ändern …</button><span class="muted small"></span>
       <button type="button" data-m="sperren">Jetzt sperren</button><span class="muted small">Planung schließen, Passwort erneut eingeben.</span>
     </div>`, [['Schließen']], async (form) => {
@@ -189,9 +201,35 @@
         if (m === 'neu') $('#btnNeueDatei').click();
         if (m === 'sperren') await sperrenJetzt();
         if (m === 'pw') passwortAendern();
+        if (m === 'zf') zweiFaktor();
       } catch (err) { fehler(err); }
     };
   });
+  // ---------- Zwei-Faktor (TOTP) ----------
+  const notfallListe = (codes) => `<p><b>Notfallcodes</b> – jeder funktioniert genau einmal, falls das Handy fehlt. Jetzt ausdrucken oder notieren und sicher aufbewahren (nicht in derselben Cloud wie die Planung). Sie werden nicht noch einmal angezeigt.</p>
+    <pre class="notfall">${codes.map(esc).join('\n')}</pre>`;
+  async function zweiFaktor() {
+    const st = await api('zf-status');
+    if (!st.aktiv) {
+      const s = await api('zf-start');
+      return dialog('Zwei-Faktor einrichten', `
+        <p>1. In Google Authenticator (oder Microsoft Authenticator, 1Password …) „Code hinzufügen“ → QR-Code scannen.</p>
+        <p style="text-align:center"><img src="${esc(s.qr)}" alt="QR-Code" style="width:200px;height:200px;background:#fff;padding:6px;border-radius:6px"></p>
+        <p class="muted small">Ohne Kamera: Schlüssel von Hand eingeben: <code>${esc(s.geheimnis)}</code> (zeitbasiert)</p>
+        <label>2. Angezeigten 6-stelligen Code eingeben <input name="code" inputmode="numeric" autocomplete="one-time-code" maxlength="7"></label>
+        <p class="muted small">Danach fragt die App beim Öffnen nach Passwort <i>und</i> Code. Der Code schützt die App; die Datei selbst bleibt durch das Passwort verschlüsselt.</p>`,
+      [['Abbrechen'], ['Aktivieren', 'primary', async (d) => {
+        const r = await api('zf-bestaetigen', d.code, plan);
+        setTimeout(() => dialog('Zwei-Faktor aktiv', notfallListe(r.notfallcodes), [['Ich habe die Codes gesichert', 'primary']]), 0);
+      }]]);
+    }
+    dialog('Zwei-Faktor (Authenticator)', `<p>Aktiv seit ${esc(P.dat ? P.dat(st.seit) : st.seit)}. Noch <b>${st.notfallRest}</b> Notfallcodes übrig.</p>
+      <label>Aktueller Code (oder Notfallcode) <input name="code" autocomplete="one-time-code"></label>`,
+    [['Schließen'], ['Neue Notfallcodes', '', async (d) => {
+      const r = await api('zf-neue-notfallcodes', d.code, plan);
+      setTimeout(() => dialog('Neue Notfallcodes', notfallListe(r.notfallcodes) + '<p class="muted small">Die alten Notfallcodes gelten nicht mehr.</p>', [['Ich habe die Codes gesichert', 'primary']]), 0);
+    }], ['Abschalten', 'danger', async (d) => { await api('zf-aus', d.code, plan); toast('Zwei-Faktor abgeschaltet.'); }]]);
+  }
   function passwortAendern() {
     dialog('Passwort ändern', `
       <label>Altes Passwort <input name="alt" type="password"></label>

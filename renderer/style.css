@@ -103,3 +103,4 @@ thead th { position: sticky; top: 0; z-index: 2; background: var(--bg-card); box
 .tabwrap { overflow: auto; max-height: calc(100vh - 230px); }
 main thead th { top: -16px; } /* main hat 16px Innenabstand */
 .tabwrap thead th, .zuteilung thead th, .susliste thead th { top: 0; }
+pre.notfall { font: 14px/1.6 ui-monospace, Consolas, monospace; background: var(--bg2, #f3f4f6); padding: 8px 12px; border-radius: 6px; user-select: text; }

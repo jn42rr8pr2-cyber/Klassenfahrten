@@ -58,6 +58,16 @@ const planPfad = () => einst().pfad || path.join(app.getPath('downloads'), STAND
 
 // ---------- Speichern / Laden ----------
 let sk = null;          // abgeleiteter Schlüssel der offenen Datei
+// Zwei-Faktor (Authenticator-App): Einstellungen liegen verschlüsselt in der Planung, werden aber nur hier im
+// Hauptprozess verwaltet. Die Oberfläche bekommt die Planung erst nach gültigem Code und sieht das Geheimnis nie.
+const T = require('./src/totp');
+let zf = null;           // { geheimnis, notfall: [sha256], seit, zuletzt }
+let zfOffen = null;      // entschlüsselte Planung, die noch auf den Code wartet
+let zfKandidat = null;   // Zwei-Faktor-Stand einer Fassung von einem anderen Gerät
+let zfEinrichtung = null;
+let zfFehl = 0, zfSperreBis = 0;
+const ohneZf = (daten) => { const d = { ...daten }; delete d.zweiFaktor; return d; };
+function zuruecksetzen() { sk = null; stand = null; zf = null; zfOffen = null; zfKandidat = null; zfEinrichtung = null; }
 const pruefeRegel = (pw) => { const f = require('./src/vorlagen').passwortFehler(pw); if (f) throw new Error(f); };
 const MAX_PLAN = 300e6;
 
@@ -90,6 +100,9 @@ function sicherungskopie(pfad, buf, sofort) {
 }
 function schreibe(pfad, plan, erzwingen) {
   if (!sk) throw new Error('Keine Datei entsperrt.');
+  if (zfOffen) throw new Error('Bitte zuerst den Code aus der Authenticator-App eingeben.');
+  plan = ohneZf(plan && typeof plan === 'object' ? plan : {});
+  if (zf) plan.zweiFaktor = zf;
   if (!erzwingen && pfad === planPfad() && stand && pruefsumme(pfad) !== stand) {
     const e = new Error('Die Datei wurde inzwischen auf einem anderen Gerät geändert.'); e.code = 'KONFLIKT'; throw e;
   }
@@ -126,13 +139,74 @@ handle('start', async () => {
   return { pfad, status: fs.existsSync(pfad) ? 'passwort' : 'neu' };
 });
 
-handle('entsperren', async (pw) => ({ plan: lies(planPfad(), pw), pfad: planPfad() }));
+handle('entsperren', async (pw) => {
+  const daten = lies(planPfad(), pw);
+  zf = daten && daten.zweiFaktor && daten.zweiFaktor.geheimnis ? daten.zweiFaktor : null;
+  if (zf) { zfOffen = daten; return { zweiFaktor: true, pfad: planPfad() }; }
+  return { plan: ohneZf(daten), pfad: planPfad() };
+});
+
+// Zweiter Schritt: 6-stelliger Code oder Notfallcode. Nach 5 Fehlversuchen steigende Wartezeit.
+function zfPruefen(eingabe) {
+  if (Date.now() < zfSperreBis) throw new Error(`Zu viele Fehlversuche – bitte ${Math.ceil((zfSperreBis - Date.now()) / 1000)} s warten.`);
+  const e = String(eingabe || '').trim();
+  const schritt = T.pruefe(zf.geheimnis, e, zf.zuletzt ?? -1);
+  if (schritt >= 0) { zf = { ...zf, zuletzt: schritt }; zfFehl = 0; return 'code'; }
+  const h = T.notfallHash(e);
+  if (e.replace(/[^A-Za-z0-9]/g, '').length === 10 && (zf.notfall || []).includes(h)) {
+    zf = { ...zf, notfall: zf.notfall.filter((x) => x !== h) }; zfFehl = 0; return 'notfall';
+  }
+  zfFehl++;
+  if (zfFehl >= 5) zfSperreBis = Date.now() + Math.min(15 * 60, 30 * 2 ** (zfFehl - 5)) * 1000;
+  throw new Error('Der Code ist falsch oder abgelaufen.');
+}
+handle('zf-code', async (eingabe) => {
+  if (!zfOffen || !zf) throw new Error('Keine Anmeldung offen.');
+  const art = zfPruefen(eingabe);
+  const daten = zfOffen; zfOffen = null;
+  try { schreibe(planPfad(), daten); } catch { /* wird beim nächsten Speichern nachgeholt */ } // verbrauchten Code festhalten
+  return { plan: ohneZf(daten), pfad: planPfad(), notfall: art === 'notfall', notfallRest: (zf.notfall || []).length };
+});
+handle('zf-status', async () => ({ aktiv: !!zf, notfallRest: zf ? (zf.notfall || []).length : 0, seit: zf ? zf.seit : '' }));
+handle('zf-start', async () => {
+  if (!sk || zfOffen) throw new Error('Keine Datei entsperrt.');
+  zfEinrichtung = T.neuesGeheimnis();
+  const qr = require('qrcode-generator')(0, 'M');
+  qr.addData(T.otpauth(zfEinrichtung, path.basename(planPfad(), '.kfp'))); qr.make();
+  const svg = qr.createSvgTag({ cellSize: 5, margin: 4, scalable: true });
+  return { geheimnis: zfEinrichtung.replace(/(.{4})/g, '$1 ').trim(), qr: 'data:image/svg+xml;base64,' + Buffer.from(svg).toString('base64') };
+});
+handle('zf-bestaetigen', async (eingabe, plan) => {
+  if (!sk || !zfEinrichtung) throw new Error('Einrichtung nicht gestartet.');
+  const schritt = T.pruefe(zfEinrichtung, eingabe);
+  if (schritt < 0) throw new Error('Der Code passt nicht. Bitte den aktuellen Code aus der App eingeben (Uhrzeit von Handy und Computer prüfen).');
+  const codes = T.notfallcodes();
+  zf = { geheimnis: zfEinrichtung, notfall: codes.map(T.notfallHash), seit: new Date().toISOString().slice(0, 10), zuletzt: schritt };
+  zfEinrichtung = null;
+  schreibe(planPfad(), plan, true);
+  return { notfallcodes: codes };
+});
+handle('zf-aus', async (eingabe, plan) => {
+  if (!sk || !zf) throw new Error('Zwei-Faktor ist nicht aktiv.');
+  zfPruefen(eingabe);
+  zf = null;
+  schreibe(planPfad(), plan, true);
+  return true;
+});
+handle('zf-neue-notfallcodes', async (eingabe, plan) => {
+  if (!sk || !zf) throw new Error('Zwei-Faktor ist nicht aktiv.');
+  zfPruefen(eingabe);
+  const codes = T.notfallcodes();
+  zf = { ...zf, notfall: codes.map(T.notfallHash) };
+  schreibe(planPfad(), plan, true);
+  return { notfallcodes: codes };
+});
 
 // Neue Datei am aktuellen Speicherort anlegen (nur wenn dort noch keine liegt)
 handle('neu-anlegen', async (pw, plan) => {
   pruefeRegel(pw);
   if (fs.existsSync(planPfad())) throw new Error('Am Speicherort liegt bereits eine Datei.');
-  sk = K.neuerSchluessel(pw); stand = null;
+  zuruecksetzen(); sk = K.neuerSchluessel(pw);
   schreibe(planPfad(), plan);
   return planPfad();
 });
@@ -146,11 +220,17 @@ handle('pruefen', async () => {
   const buf = fs.readFileSync(pfad);
   const h = require('crypto').createHash('sha256').update(buf).digest('hex');
   if (h === stand) return { geaendert: false };
+  if (zfOffen) return { geaendert: false };
   const daten = K.entschluesselnMitSchluessel(buf, sk);
   if (!daten) return { geaendert: true, passwort: true };
-  return { geaendert: true, plan: daten, hash: h };
+  zfKandidat = { hash: h, zf: daten.zweiFaktor && daten.zweiFaktor.geheimnis ? daten.zweiFaktor : null };
+  return { geaendert: true, plan: ohneZf(daten), hash: h };
 });
-handle('uebernehmen', async (hash) => { stand = String(hash); return true; });
+handle('uebernehmen', async (hash) => {
+  stand = String(hash);
+  if (zfKandidat && zfKandidat.hash === stand) { zf = zfKandidat.zf; zfKandidat = null; }
+  return true;
+});
 
 // Speicherort ändern: aktuelle Planung an neuen Ort schreiben und dort weiterarbeiten
 handle('speichern-unter', async (plan) => {
@@ -171,7 +251,7 @@ handle('datei-waehlen', async () => {
     filters: [{ name: 'Klassenfahrten-Planung', extensions: ['kfp'] }]
   });
   if (r.canceled || !r.filePaths[0]) return null;
-  sk = null; stand = null;
+  zuruecksetzen();
   einstSetzen({ pfad: r.filePaths[0] });
   return { pfad: r.filePaths[0] };
 });
@@ -184,7 +264,7 @@ handle('neue-datei-ort', async () => {
   });
   if (r.canceled || !r.filePath) return null;
   if (fs.existsSync(r.filePath)) throw new Error('Dort liegt bereits eine Datei. Bitte einen anderen Namen wählen oder die Datei öffnen.');
-  sk = null; stand = null;
+  zuruecksetzen();
   einstSetzen({ pfad: r.filePath });
   return r.filePath;
 });
@@ -200,7 +280,7 @@ handle('passwort-aendern', async (alt, neu, plan) => {
   return true;
 });
 
-handle('sperren', async () => { sk = null; stand = null; return true; });
+handle('sperren', async () => { zuruecksetzen(); return true; });
 
 // ---------- Import / Belege ----------
 const MAX_DATEI = 20e6;

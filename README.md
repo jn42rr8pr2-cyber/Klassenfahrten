@@ -55,6 +55,9 @@ MIT, © 2026 Felix Bartels (siehe LICENSE).
 - Teilnehmende: Spalte mit aktuellem Alter, 🎂 bei Geburtstag während der Fahrt (auch im Überblick).
 - Import: Spalte „m/w/d/o“ wird als Geschlecht erkannt.
 
+### Neu in 0.4.0
+- Zwei-Faktor mit Google Authenticator & Co. (Datei → „Zwei-Faktor (Authenticator) …“): Einrichtung per QR-Code, danach beim Öffnen Passwort und 6-stelliger Code. 10 Notfallcodes (einmalig nutzbar, nur als Hash gespeichert), neue Notfallcodes und Abschalten nur mit gültigem Code. Die Planung geht erst nach gültigem Code an die Oberfläche; das Geheimnis bleibt im Hauptprozess. Grenze: Der Code schützt die App, die Datei ist weiterhin durch das Passwort verschlüsselt.
+
 ### Neu in 0.3.9
 - Teilnehmerliste für die Schulleitung im Layout der Schule (Begleitpersonen und SuS mit Nr., Nachname, Vorname, Geburtsdatum; „Genehmigt durch die Schulleitung“).
 
