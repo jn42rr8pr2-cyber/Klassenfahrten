@@ -379,3 +379,50 @@ test('Fehlende Standard-Schritte ergänzen', () => {
   assert.equal(f.checkliste.at(-1).text, 'Eigener Schritt');
   assert.equal(V.fehlendeSchritte(f).length, 0);
 });
+
+test('Negative Beträge: Anzeige lässt sich wieder einlesen', () => {
+  for (const c of [-500, -123456, 0, 1999]) assert.equal(A.zuCent(A.euro(c)), c);
+  assert.equal(A.zuCent('–5,00'), -500);
+  assert.throws(() => A.zuCent('5−3'));
+});
+
+test('Zahlungsstand: Einzahlungen werden der Reihe nach auf Raten angerechnet', () => {
+  const f = fahrtMit(4);
+  f.schueler[3].teilnahme = 'nein';
+  f.raten = [{ id: 'c', titel: 'Extra', betragCent: 1000, faellig: '' }, { id: 'b', titel: 'Rest', betragCent: 30000, faellig: '2027-01-15' }, { id: 'a', titel: 'Anzahlung', betragCent: 10000, faellig: '2026-11-01' }];
+  f.einzahlungen = [{ schuelerId: 's0', betragCent: 41000 }, { schuelerId: 's1', betragCent: 15000 }, { schuelerId: 's1', betragCent: -2000 }];
+  const z = A.zahlungsstand(f, '2026-12-21');
+  assert.deepEqual(z.raten.map((r) => r.id), ['a', 'b', 'c']);
+  assert.deepEqual(z.liste.map((x) => x.raten), [[0, 0, 0], [0, 27000, 1000], [10000, 30000, 1000]]);
+  assert.deepEqual(z.liste.map((x) => x.ueberfaelligCent), [0, 0, 10000]);
+  assert.equal(z.anzahlUeberfaellig, 1);
+  assert.equal(z.summeOffen, 28000 + 41000);
+  assert.equal(A.zahlungsstand(f, '2027-01-15').summeUeberfaellig, 10000); // am Fälligkeitstag noch nicht überfällig
+  assert.equal(A.zahlungsstand(f, '2027-01-16').summeUeberfaellig, 10000 + 27000 + 30000);
+});
+
+test('Überwiesene Rückzahlungen: offen ist nur die Differenz', () => {
+  const f = fahrtMit(2);
+  f.einzahlungen = [{ schuelerId: 's0', betragCent: 5000 }, { schuelerId: 's1', betragCent: 5000 }];
+  f.schueler[0].rueckCent = 3000;
+  const e = A.berechne(f);
+  assert.deepEqual(e.liste.map(A.offeneRueckzahlung), [2000, 5000]);
+  assert.equal(e.summeUeberwiesen, 3000);
+  f.schueler[0].rueckCent = 6000;
+  assert.equal(A.offeneRueckzahlung(A.berechne(f).liste[0]), 0);
+});
+
+test('Elternbrief: nicht mitgefahren, vorläufig, schon überwiesen', () => {
+  const iban = 'DE89370400440532013000';
+  const brief = (s, r, opt = {}, kosten = 1000) => P.elternbriefe({ dienststelle: {} }, { name: 'Berlin' }, [{ schueler: { vorname: 'Anna', nachname: 'A', teilnahme: 'ja', iban, ...s }, posten: [], kostenCent: kosten, einzahlungCent: 0, rueckzahlungCent: r }], opt, A);
+  assert.match(brief({}, 500), /genossen[\s\S]*alle Rechnungen vor[\s\S]*übrig geblieben: den Betrag von <b>5,00 €<\/b> überweise ich/);
+  const nicht = brief({ teilnahme: 'nein' }, 500, {}, 0);
+  assert.doesNotMatch(nicht, /genossen|Erfreulicherweise/);
+  assert.match(nicht, /nicht teilnehmen[\s\S]*keine Kosten entstanden\.[\s\S]*<p>Den Betrag/);
+  for (const r of [500, -500, 0]) {
+    const v = brief({}, r, { vorlaeufig: true });
+    assert.doesNotMatch(v, /alle Rechnungen vor,|nächsten Tagen/);
+    assert.match(v, /vorläufige Abrechnung[\s\S]*Nach jetzigem Stand[\s\S]*endgültige Abrechnung/);
+  }
+  assert.match(brief({ rueckCent: 500, rueckDatum: '2027-03-01' }, 500), /habe ich am 01\.03\.2027 auf das von Ihnen angegebene Konto überwiesen/);
+});

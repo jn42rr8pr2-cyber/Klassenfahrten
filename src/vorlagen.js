@@ -84,6 +84,7 @@
       schueler: [],
       einzahlungen: [],
       rechnungen: [],
+      raten: [],
       zimmer: [],
       a1: { einsatz: { bezeichnung: '', strasse: '', plzOrt: '', staat: '' }, personIds: [] }
     };

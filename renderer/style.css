@@ -104,3 +104,6 @@ thead th { position: sticky; top: 0; z-index: 2; background: var(--bg-card); box
 main thead th { top: -16px; } /* main hat 16px Innenabstand */
 .tabwrap thead th, .zuteilung thead th, .susliste thead th { top: 0; }
 pre.notfall { font: 14px/1.6 ui-monospace, Consolas, monospace; background: var(--bg2, #f3f4f6); padding: 8px 12px; border-radius: 6px; user-select: text; }
+/* Rückzahlung überwiesen: schmal halten, damit die Tabelle ins Fenster passt */
+table.erg td.rueck { width: 150px; } table.erg td.rueck input[type=date] { width: 122px; padding: 4px 5px; font-size: 12px; }
+table.erg input[data-f=kontoinhaber] { width: 100%; min-width: 90px; box-sizing: border-box; }
