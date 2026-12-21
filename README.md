@@ -12,7 +12,7 @@ Weitere Fahrtarten kommen als eigene Reiter dazu (Vorlage in `src/vorlagen.js`, 
 
 Installer: GitHub → Actions → „Installer bauen“ → Run workflow. Installer erscheinen nach Freigabe unter Releases.
 
-Entwicklung: `npm install`, `npm start`, `npm test`.
+Entwicklung: `npm install`, `npm start`, `npm test`, `npm run test:app` (echte App: Speichern, Sperren, Schließen, Konflikte). Beide Testläufe starten bei jedem Pull Request automatisch.
 
 ## Speichern
 
@@ -54,6 +54,14 @@ MIT, © 2026 Felix Bartels (siehe LICENSE).
 - Tabellen: Kopfzeile bleibt beim Scrollen sichtbar, Linien zwischen den Spalten.
 - Teilnehmende: Spalte mit aktuellem Alter, 🎂 bei Geburtstag während der Fahrt (auch im Überblick).
 - Import: Spalte „m/w/d/o“ wird als Geschlecht erkannt.
+
+### Neu in 0.5.0
+
+- Speichern: Klappt das Speichern nicht (Konflikt, volle Festplatte, Datei gesperrt), bleibt die Planung beim Sperren und Schließen offen und fragt nach, statt Änderungen zu verwerfen. Es erscheint eine Warnung, und das Speichern wird alle 15 s erneut versucht. Auch die automatische Sperre wartet dann. Fassungen anderer Geräte werden nicht mehr geladen, während getippt wird oder ein Dialog offen ist.
+- Abrechnung: „Raten und Zahlungsstand“ – Betrag je SuS mit Fälligkeit eintragen, offene und überfällige Zahlungen sehen (auch als Hinweis im Überblick).
+- Abrechnung: Rückzahlungen mit Datum als „überwiesen“ abhaken, einzeln oder alle. Die Rückzahlungsliste (Excel/CSV) enthält nur noch offene Beträge; ändert sich die Abrechnung später, wird die Differenz angezeigt. Der Kassenstand berücksichtigt überwiesene Rückzahlungen.
+- Elternbrief: eigene Texte für SuS, die nicht mitgefahren sind, für vorläufige Abrechnungen und für bereits überwiesene Rückzahlungen; Standardtext der Kosten ohne Skibus/Skipass bei anderen Fahrten.
+- Negative Beträge lassen sich wieder bearbeiten.
 
 ### Neu in 0.4.4
 

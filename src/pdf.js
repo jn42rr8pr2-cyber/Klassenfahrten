@@ -123,7 +123,7 @@
       const z = s._z;
       return `<tr><td class="nr">${i + 1}</td><td>${esc(s.nachname)}, ${esc(s.vorname)}</td><td class="n">${A.euro(z.einzahlungCent)}</td><td class="n">${A.euro(z.kostenCent)}</td>
         <td class="n">${z.rueckzahlungCent >= 0 ? A.euro(z.rueckzahlungCent) : ''}</td><td class="n">${z.rueckzahlungCent < 0 ? A.euro(-z.rueckzahlungCent) : ''}</td>
-        <td class="iban">${s.amt ? `Amt: ${esc(s.amtName || '–')}` : z.rueckzahlungCent > 0 ? esc(s.iban || '') + (s.kontoinhaber ? `<br>${esc(s.kontoinhaber)}` : '') : ''}</td></tr>`;
+        <td class="iban">${s.amt ? `Amt: ${esc(s.amtName || '–')}` : z.rueckzahlungCent > 0 ? esc(s.iban || '') + (s.kontoinhaber ? `<br>${esc(s.kontoinhaber)}` : '') : ''}${s.rueckCent ? `<br>${A.euro(s.rueckCent)} überwiesen${s.rueckDatum ? ` am ${dat(s.rueckDatum)}` : ''}` : ''}</td></tr>`;
     }).join('');
     const inhalt = `<h2 style="font-size:12pt">Rechnungen und Gutschriften</h2>
       <table><thead><tr><th>Datum</th><th>Posten</th><th>für</th><th class="n">Betrag</th></tr></thead><tbody>${r}
@@ -256,21 +256,34 @@
       const s = { ...b.schueler, vorname: rufname(b.schueler) };
       const kind = `${b.schueler.vorname || ""} ${b.schueler.nachname || ""}`.trim();
       const r = b.rueckzahlungCent;
-      let text;
       const vn = esc(s.vorname || kind);
-      if (r > 0 && s.amt) text = `<p>Da die Kosten für ${vn} über das zuständige Amt${s.amtName ? ` (${esc(s.amtName)})` : ''} getragen werden, zahle ich den übrigen Betrag von <b>${A.euro(r)}</b> direkt dorthin zurück. Sie müssen dafür nichts weiter tun.</p>`;
-      else if (r > 0 && s.iban && A.ibanOk(s.iban)) text = `<p>Erfreulicherweise ist etwas Geld übrig geblieben: Den Betrag von <b>${A.euro(r)}</b> überweise ich Ihnen in den nächsten Tagen auf das von Ihnen angegebene Konto (IBAN ${esc(A.ibanFormat(s.iban))}${s.kontoinhaber ? `, ${esc(s.kontoinhaber)}` : ''}). Sollte sich Ihre Bankverbindung inzwischen geändert haben, geben Sie mir bitte kurz Bescheid.</p>`;
-      else if (r > 0) text = `<p>Erfreulicherweise ist etwas Geld übrig geblieben: Sie bekommen <b>${A.euro(r)}</b> zurück. Damit ich Ihnen den Betrag überweisen kann, fehlt mir noch Ihre Bankverbindung. Schicken Sie mir Kontoinhaber/in und IBAN bitte kurz per Mail oder geben Sie ${vn} den ausgefüllten Abschnitt unten mit.</p>
+      const mit = s.teilnahme === undefined || s.teilnahme === 'ja'; // sonst: hat gezahlt, ist aber nicht mitgefahren
+      const vorl = !!opt.vorlaeufig;
+      const nochmal = '<p>Sobald alle Rechnungen da sind, bekommen Sie die endgültige Abrechnung.';
+      const uebrig = mit ? 'Erfreulicherweise ist etwas Geld übrig geblieben: ' : '';
+      const satz = (t) => (uebrig ? uebrig + t : t[0].toUpperCase() + t.slice(1));
+      const ueberwiesen = r > 0 && (s.rueckCent || 0) >= r;
+      let text;
+      if (ueberwiesen) text = `<p>${satz(`den Betrag von <b>${A.euro(r)}</b> habe ich${s.rueckDatum ? ` am ${dat(s.rueckDatum)}` : ' bereits'} ${s.amt ? `an das zuständige Amt${s.amtName ? ` (${esc(s.amtName)})` : ''} zurückgezahlt` : 'auf das von Ihnen angegebene Konto überwiesen'}.`)}</p>`;
+      else if (r > 0 && vorl) text = `<p>Nach jetzigem Stand ${s.amt ? `gehen voraussichtlich <b>${A.euro(r)}</b> an das zuständige Amt${s.amtName ? ` (${esc(s.amtName)})` : ''} zurück` : `bekommen Sie voraussichtlich <b>${A.euro(r)}</b> zurück`}.</p>${nochmal}${s.amt || (s.iban && A.ibanOk(s.iban)) ? '' : ' Für die Rückzahlung fehlt mir noch Ihre Bankverbindung. Schicken Sie mir Kontoinhaber/in und IBAN bitte kurz per Mail.'}</p>`;
+      else if (r < 0 && vorl) text = `<p>Nach jetzigem Stand fehlen voraussichtlich noch <b>${A.euro(-r)}</b>.</p>${nochmal} Bitte überweisen Sie erst dann.</p>`;
+      else if (vorl) text = `<p>Nach jetzigem Stand decken Ihre Zahlungen die Kosten genau.</p>${nochmal}</p>`;
+      else if (r > 0 && s.amt) text = `<p>Da die Kosten für ${vn} über das zuständige Amt${s.amtName ? ` (${esc(s.amtName)})` : ''} getragen werden, zahle ich den übrigen Betrag von <b>${A.euro(r)}</b> direkt dorthin zurück. Sie müssen dafür nichts weiter tun.</p>`;
+      else if (r > 0 && s.iban && A.ibanOk(s.iban)) text = `<p>${satz(`den Betrag von <b>${A.euro(r)}</b> überweise ich Ihnen in den nächsten Tagen auf das von Ihnen angegebene Konto (IBAN ${esc(A.ibanFormat(s.iban))}${s.kontoinhaber ? `, ${esc(s.kontoinhaber)}` : ''}).`)} Sollte sich Ihre Bankverbindung inzwischen geändert haben, geben Sie mir bitte kurz Bescheid.</p>`;
+      else if (r > 0) text = `<p>${uebrig}Sie bekommen <b>${A.euro(r)}</b> zurück. Damit ich Ihnen den Betrag überweisen kann, fehlt mir noch Ihre Bankverbindung. Schicken Sie mir Kontoinhaber/in und IBAN bitte kurz per Mail oder geben Sie ${vn} den ausgefüllten Abschnitt unten mit.</p>
         <div class="ruecklauf"><b>Rückzahlung ${esc(opt.titel || '')} – ${esc(kind)}</b><br>
         <div class="feld">Kontoinhaber/in</div><div class="feld">IBAN</div></div>`;
       else if (r < 0) text = `<p>Leider haben die bisherigen Zahlungen die Kosten nicht ganz gedeckt. Ich möchte Sie daher bitten, den fehlenden Betrag von <b>${A.euro(-r)}</b> ${d.kontoIban ? `auf das Konto ${esc(A.ibanFormat(d.kontoIban))}${d.kontoInhaber ? ` (${esc(d.kontoInhaber)})` : ''}` : 'auf das Schulkonto'} mit dem Verwendungszweck „Nachzahlung ${esc(fahrt.name)} ${esc(kind)}“ zu überweisen. Vielen Dank!</p>`;
       else text = '<p>Ihre Zahlungen decken die Kosten genau, es ergibt sich also weder eine Rück- noch eine Nachzahlung.</p>';
+      const kv = esc(s.vorname || 'Ihr Kind');
+      const stand = vorl ? 'Einzelne Rechnungen stehen noch aus, deshalb ist dies eine vorläufige Abrechnung.' : 'Inzwischen liegen alle Rechnungen vor, sodass ich Ihnen heute die Abrechnung schicken kann.';
+      const einleitung = mit ? `ich hoffe, ${kv} hat die ${esc(fahrt.name)} genauso genossen wie wir! ${stand} Für ${kv} sind folgende Kosten entstanden:`
+        : `leider konnte ${kv} an der ${esc(fahrt.name)} nicht teilnehmen. ${stand} ${b.kostenCent ? `Für ${kv} sind dennoch folgende Kosten entstanden:` : `Für ${kv} sind keine Kosten entstanden.`}`;
       return `<section class="brief">
         <div class="kopf"><div><div class="schule">${esc(d.bezeichnung || plan.schule || '')}</div><div class="adr">${[d.strasse, d.plzOrt].filter(Boolean).map(esc).join(' · ')}</div></div><div class="adr" style="text-align:right">${esc(opt.datum || '')}</div></div>
         <h1>${esc(opt.titel || '')}</h1>
         <p>Liebe Eltern von ${esc(s.vorname || kind)},</p>
-        <p>ich hoffe, ${esc(s.vorname || 'Ihr Kind')} hat die ${esc(fahrt.name)} genauso genossen wie wir! Inzwischen liegen alle Rechnungen vor, sodass ich Ihnen heute die Abrechnung schicken kann. Für ${esc(s.vorname || 'Ihr Kind')} sind folgende Kosten entstanden:</p>
-        ${opt.vorlaeufig ? '<p class="hinweis">Vorläufige Abrechnung: einzelne Rechnungen stehen noch aus.</p>' : ''}
+        <p>${einleitung}</p>
         <table class="kosten"><tbody>${b.posten.map((p) => zeile(p.titel, p.cent)).join('')}${zeile('Gesamtkosten', b.kostenCent, true)}
           ${zeile('Von Ihnen gezahlt', b.einzahlungCent)}${zeile(r >= 0 ? 'Differenz (Rückzahlung)' : 'Differenz (Nachzahlung)', Math.abs(r), true)}</tbody></table>
         ${text}
@@ -290,7 +303,6 @@
       table.kosten td { padding: 1.6mm 2mm; border-bottom: 0.5pt solid #bbb; vertical-align: top; }
       table.kosten td.n { text-align: right; white-space: nowrap; width: 32mm; }
       table.kosten tr.summe td { font-weight: 700; border-top: 1pt solid #111; }
-      .hinweis { color: #a26a00; font-weight: 600; }
       .ruecklauf { border: 1pt dashed #666; padding: 4mm; margin: 6mm 0; }
       .ruecklauf .feld { border-bottom: 0.6pt solid #111; height: 9mm; margin-top: 3mm; font-size: 8.5pt; color: #555; display: flex; align-items: flex-end; }
       .name { margin-top: 10mm; }

@@ -12,7 +12,7 @@
   // Euro-Text → Cent. Akzeptiert „1.234,56“, „1234,5“, „12.50“, „-3“.
   function zuCent(text) {
     if (typeof text === 'number') return Math.round(text * 100);
-    let s = String(text || '').replace(/[€\s]/g, '');
+    let s = String(text || '').replace(/[€\s]/g, '').replace(/^[−–]/, '-'); // auch das Minuszeichen aus euro()
     if (!s) return 0;
     if (s.includes(',')) s = s.replace(/\./g, '').replace(',', '.');
     else if (/^-?\d{1,3}(\.\d{3})+$/.test(s)) s = s.replace(/\./g, '');
@@ -125,8 +125,32 @@
       liste, personen: personen.length, summeEinzahlungen, summeRechnungen, summeGeplant, kasse, kasseErwartet,
       summeRueckzahlung: liste.filter((z) => z.rueckzahlungCent > 0).reduce((a, z) => a + z.rueckzahlungCent, 0),
       summeNachzahlung: -liste.filter((z) => z.rueckzahlungCent < 0).reduce((a, z) => a + z.rueckzahlungCent, 0),
+      summeUeberwiesen: fahrt.schueler.reduce((a, s) => a + (s.rueckCent || 0), 0),
       rest, hinweise
     };
+  }
+
+  // Rückzahlung, die noch nicht überwiesen ist (schueler.rueckCent = bereits überwiesener Betrag)
+  const offeneRueckzahlung = (z) => Math.max(0, z.rueckzahlungCent - (z.schueler.rueckCent || 0));
+
+  // Zahlungsstand: fahrt.raten = [{ id, titel, betragCent, faellig }], Betrag je Person. Einzahlungen werden der
+  // Reihe nach (frühestes Fälligkeitsdatum zuerst, ohne Datum zuletzt) angerechnet. Überfällig ab dem Tag nach „fällig bis“.
+  function zahlungsstand(fahrt, heute) {
+    const raten = [...(fahrt.raten || [])].sort((a, b) => (a.faellig || '9999').localeCompare(b.faellig || '9999'));
+    const liste = teilnehmende(fahrt).map((s) => {
+      const einzahlungCent = fahrt.einzahlungen.reduce((a, e) => a + (e.schuelerId === s.id ? e.betragCent : 0), 0);
+      let rest = einzahlungCent, offenCent = 0, ueberfaelligCent = 0;
+      const offenJeRate = raten.map((r) => {
+        const offen = Math.max(0, r.betragCent - Math.max(rest, 0));
+        rest -= r.betragCent;
+        offenCent += offen;
+        if (r.faellig && r.faellig < heute) ueberfaelligCent += offen;
+        return offen;
+      });
+      return { schueler: s, einzahlungCent, raten: offenJeRate, offenCent, ueberfaelligCent };
+    });
+    const summe = (k) => liste.reduce((a, z) => a + z[k], 0);
+    return { raten, liste, summeOffen: summe('offenCent'), summeUeberfaellig: summe('ueberfaelligCent'), anzahlUeberfaellig: liste.filter((z) => z.ueberfaelligCent > 0).length };
   }
 
   const FUER_SPORT = ['Ski', 'Snowboard'];
@@ -142,6 +166,6 @@
     for (const ch of r) rest = (rest * 10 + Number(ch)) % 97;
     return rest === 1;
   }
-  const api = { FUER_SPORT, gesamtCent, summeIndividuell, berechne, zuCent, euro, teilnehmende, floorDiv, ibanOk, ibanFormat };
+  const api = { FUER_SPORT, gesamtCent, summeIndividuell, berechne, offeneRueckzahlung, zahlungsstand, zuCent, euro, teilnehmende, floorDiv, ibanOk, ibanFormat };
   if (typeof module !== 'undefined' && module.exports) module.exports = api; else root.KfAbrechnung = api;
 })(typeof window !== 'undefined' ? window : globalThis);

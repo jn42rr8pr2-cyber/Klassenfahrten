@@ -28,34 +28,77 @@
   const dateiname = (t) => `${t} ${fahrt().name}${fahrt().von ? ' ' + fahrt().von.slice(0, 4) : ''}`;
 
   // ---------- Speichern ----------
-  let speicherTimer = null, speichertGerade = false, nochmal = false, konflikt = false;
+  // aenderung/gesichert: Zähler der letzten Änderung bzw. des zuletzt gespeicherten Stands. Ungleich = es gibt
+  // Ungespeichertes; dann wird weder gesperrt noch geschlossen noch eine andere Planung geöffnet, ohne nachzufragen.
+  const NEUVERSUCH = 15000;
+  let speicherTimer = null, laeuft = null, konflikt = false, aenderung = 0, gesichert = 0, speicherFehler = '';
+  const ungespeichert = () => !!plan && aenderung !== gesichert;
   function geaendert() {
-    $('#speicherStatus').textContent = 'Ungespeicherte Änderungen …';
+    aenderung++;
+    if (!speicherFehler) $('#speicherStatus').textContent = 'Ungespeicherte Änderungen …';
     clearTimeout(speicherTimer);
-    speicherTimer = setTimeout(speichern, 3000); // seltener speichern schont Cloud-Ordner; beim Verlassen des Fensters sofort
+    speicherTimer = setTimeout(() => speichern(), 3000); // seltener speichern schont Cloud-Ordner; beim Verlassen des Fensters sofort
   }
+  function zeigeSpeicherstand() {
+    $('#konflikt').hidden = !konflikt;
+    $('#speicherfehler').hidden = !speicherFehler || konflikt;
+    $('#speicherfehlerText').textContent = speicherFehler;
+  }
+  // Nach Öffnen, Sperren oder Verwerfen: kein offener Speicherstand mehr
+  function speicherstandZuruecksetzen() {
+    clearTimeout(speicherTimer); speicherTimer = null;
+    gesichert = aenderung; konflikt = false; speicherFehler = '';
+    $('#speicherStatus').textContent = '';
+    zeigeSpeicherstand();
+  }
+  // Gibt true zurück, wenn danach alles gespeichert ist.
   async function speichern(erzwingen) {
-    speicherTimer = null;
-    if (!plan || !$('#sperre').hidden || (konflikt && !erzwingen)) return;
-    if (speichertGerade) { nochmal = true; return; }
-    speichertGerade = true;
-    try {
-      await api('speichern', plan, !!erzwingen);
-      konflikt = false; $('#konflikt').hidden = true;
-      const d = new Date();
-      $('#speicherStatus').textContent = `✓ verschlüsselt gespeichert ${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
-    } catch (e) {
-      if (e.code === 'KONFLIKT') { konflikt = true; $('#konflikt').hidden = false; $('#speicherStatus').textContent = '⚠ Nicht gespeichert: Konflikt'; }
-      else $('#speicherStatus').textContent = '⚠ Nicht gespeichert: ' + e.message;
-    } finally { speichertGerade = false; if (nochmal) { nochmal = false; speichern(); } }
+    clearTimeout(speicherTimer); speicherTimer = null;
+    while (laeuft) await laeuft;
+    if (!plan || !$('#sperre').hidden) return true;
+    if (konflikt && !erzwingen) return false;
+    if (!ungespeichert() && !erzwingen) return true;
+    const nr = aenderung;
+    laeuft = (async () => {
+      try {
+        await api('speichern', plan, !!erzwingen);
+        gesichert = nr; konflikt = false; speicherFehler = '';
+        const d = new Date();
+        $('#speicherStatus').textContent = `✓ verschlüsselt gespeichert ${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
+      } catch (e) {
+        if (e.code === 'KONFLIKT') { konflikt = true; $('#speicherStatus').textContent = '⚠ Nicht gespeichert: Konflikt'; }
+        else {
+          speicherFehler = e.message; $('#speicherStatus').textContent = '⚠ Nicht gespeichert';
+          clearTimeout(speicherTimer); speicherTimer = setTimeout(() => speichern(), NEUVERSUCH);
+        }
+      } finally { laeuft = null; zeigeSpeicherstand(); }
+    })();
+    await laeuft;
+    return !ungespeichert();
   }
+  // Vor Sperren/Schließen: auch die Eingabe im gerade aktiven Feld übernehmen (löst dessen change-Ereignis aus)
+  function eingabeUebernehmen() {
+    const el = document.activeElement;
+    if (el && $('#main').contains(el) && el.blur) el.blur();
+  }
+  const verwerfenFragen = (was, knopf, fn) => dialog('Änderungen sind nicht gespeichert', `
+      <p>${konflikt ? 'Die Planung wurde inzwischen auf einem anderen Gerät geändert.' : `Das Speichern ist fehlgeschlagen: ${esc(speicherFehler)}`}</p>
+      <p>Wenn du jetzt ${was}, gehen deine letzten Änderungen verloren.</p>
+      <p class="muted small">Mit „Zurück“ bleibt die Planung offen. ${konflikt ? 'Oben kannst du dann wählen, welche Fassung gilt.' : 'Das Speichern wird automatisch erneut versucht; über „Datei …“ → „Speicherort ändern“ kannst du sie an einem anderen Ort sichern.'}</p>`,
+  [['Zurück', 'primary'], [knopf, 'danger', fn]]);
   // Änderungen von anderen Geräten (iCloud o. ä.) übernehmen, wenn hier nichts Ungespeichertes ist.
+  // Während ein Dialog offen ist oder gerade getippt wird, nicht neu laden – die Eingabe ginge sonst verloren.
+  function eingabeOffen() {
+    const el = document.activeElement;
+    return $('#dlg').open || !!document.querySelector('dialog.empf')
+      || !!(el && $('#main').contains(el) && /^(INPUT|TEXTAREA)$/.test(el.tagName) && !['checkbox', 'radio'].includes(el.type) && el.value !== el.defaultValue);
+  }
   async function fremdPruefen() {
-    if (!plan || !$('#sperre').hidden || konflikt || speichertGerade) return;
+    if (!plan || !$('#sperre').hidden || konflikt || laeuft || eingabeOffen()) return;
     try {
       const r = await api('pruefen');
-      if (!r.geaendert) return;
-      if (speicherTimer) { konflikt = true; $('#konflikt').hidden = false; return; }
+      if (!r.geaendert || !plan || laeuft || eingabeOffen()) return;
+      if (ungespeichert()) { konflikt = true; zeigeSpeicherstand(); return; }
       if (r.passwort) { plan = null; $('#main').innerHTML = ''; await api('sperren'); return zeigeSperre('passwort', `Datei: ${pfad}`, 'Die Datei wurde auf einem anderen Gerät mit neuem Passwort gespeichert.'); }
       plan = migriere(r.plan); await api('uebernehmen', r.hash);
       render(); toast('Neuere Fassung von einem anderen Gerät geladen.');
@@ -67,31 +110,44 @@
   $('#btnKonfLaden').onclick = async () => {
     try {
       const r = await api('pruefen');
-      clearTimeout(speicherTimer); speicherTimer = null; konflikt = false; $('#konflikt').hidden = true;
+      if (!r.geaendert) { konflikt = false; zeigeSpeicherstand(); speichern(); return; }
+      speicherstandZuruecksetzen();
       if (r.plan) { plan = migriere(r.plan); await api('uebernehmen', r.hash); render(); toast('Andere Fassung geladen.'); }
       else if (r.passwort) { plan = null; $('#main').innerHTML = ''; await api('sperren'); zeigeSperre('passwort', `Datei: ${pfad}`); }
     } catch (e) { fehler(e); }
   };
-  // Fenster schließen: ausstehende Änderungen erst speichern, dann schließen
+  // Fenster schließen: ausstehende Änderungen erst speichern, dann schließen. Klappt das nicht, bleibt das Fenster offen.
+  let darfSchliessen = false;
   window.addEventListener('beforeunload', (e) => {
-    if (!speicherTimer && !speichertGerade) return;
-    e.returnValue = false;
-    clearTimeout(speicherTimer); speicherTimer = null;
-    Promise.resolve(speichertGerade ? new Promise((r) => setTimeout(r, 300)) : speichern()).catch(() => {}).finally(() => window.close());
+    if (darfSchliessen) return;
+    eingabeUebernehmen();
+    if (!ungespeichert() && !laeuft) return;
+    e.preventDefault(); e.returnValue = false;
+    speichern().then((ok) => {
+      if (ok) { darfSchliessen = true; window.close(); return; }
+      verwerfenFragen('schließt', 'Trotzdem schließen', () => { darfSchliessen = true; window.close(); });
+    });
   });
-  window.addEventListener('blur', () => { if (speicherTimer) { clearTimeout(speicherTimer); speichern(); } });
+  $('#btnErneutSpeichern').onclick = () => speichern();
+  window.addEventListener('blur', () => { if (speicherTimer) speichern(); });
 
   // ---------- Start / Sperre ----------
   // Sperren (Menü oder automatisch nach 15 Minuten ohne Eingabe): erst speichern, dann Schlüssel im Hauptprozess verwerfen
   const AUTO_LOCK = 15 * 60 * 1000;
   let letzteEingabe = Date.now();
   for (const ev of ['mousedown', 'keydown', 'wheel', 'touchstart', 'mousemove']) document.addEventListener(ev, () => { letzteEingabe = Date.now(); }, { passive: true, capture: true });
-  async function sperrenJetzt(meldung) {
+  async function sperrenJetzt(meldung, verwerfen) {
     if (!plan) return;
-    try { await speichern(); } catch (e) { if (meldung) return; throw e; } // bei Speicherfehler nicht automatisch sperren
-    if (konflikt || speicherTimer) { if (meldung) return; }
+    if (!verwerfen) {
+      eingabeUebernehmen();
+      // Nicht gespeichert: nie einfach sperren. Automatisch → offen lassen (Warnung oben), sonst nachfragen.
+      if (!(await speichern())) {
+        if (!meldung) verwerfenFragen('sperrst', 'Trotzdem sperren', () => sperrenJetzt('', true));
+        return;
+      }
+    }
     await api('sperren');
-    plan = null; ohneVerschl = false; $('#main').innerHTML = '';
+    speicherstandZuruecksetzen(); plan = null; ohneVerschl = false; $('#main').innerHTML = '';
     if ($('#dlg').open) $('#dlg').close();
     document.querySelectorAll('dialog.empf').forEach((d) => { d.close(); d.remove(); });
     zeigeSperre('passwort', `Datei: ${pfad}`, meldung);
@@ -116,6 +172,7 @@
   }
   function geoeffnet(p, pf) {
     plan = migriere(p); pfad = pf;
+    speicherstandZuruecksetzen();
     $('#sperre').hidden = true;
     $('#pw1').value = ''; $('#pw2').value = ''; // Passwort nicht im (versteckten) Feld stehen lassen
     letzteEingabe = Date.now();
@@ -130,7 +187,7 @@
     p.lehrkraefte ||= [];
     for (const f of p.fahrten) {
       f.checkliste ||= []; f.schueler ||= []; f.einzahlungen ||= []; f.rechnungen ||= [];
-      f.zimmer ||= [];
+      f.zimmer ||= []; f.raten ||= [];
       f.a1 ||= { einsatz: { bezeichnung: '', strasse: '', plzOrt: '', staat: '' }, personIds: [] };
     }
     if (!p.fahrten.some((f) => f.id === p.aktiv)) p.aktiv = p.fahrten[0].id;
@@ -173,10 +230,10 @@
   };
   $('#pw1').onkeydown = $('#pw2').onkeydown = (e) => { if (e.key === 'Enter') $('#btnSperrOk').click(); };
   $('#btnAndereDatei').onclick = async () => {
-    try { const r = await api('datei-waehlen'); if (r) { plan = null; zeigeSperre('passwort', `Datei: ${r.pfad}`); } } catch (e) { fehler(e); }
+    try { const r = await api('datei-waehlen'); if (r) { speicherstandZuruecksetzen(); plan = null; zeigeSperre('passwort', `Datei: ${r.pfad}`); } } catch (e) { fehler(e); }
   };
   $('#btnNeueDatei').onclick = async () => {
-    try { const p = await api('neue-datei-ort'); if (p) { plan = null; zeigeSperre('neu', `Neue Planung unter ${p}. Lege ein Passwort fest (${V.PASSWORT_REGEL}).`); } } catch (e) { fehler(e); }
+    try { const p = await api('neue-datei-ort'); if (p) { speicherstandZuruecksetzen(); plan = null; zeigeSperre('neu', `Neue Planung unter ${p}. Lege ein Passwort fest (${V.PASSWORT_REGEL}).`); } } catch (e) { fehler(e); }
   };
   $('#pfad').onclick = () => api('show-file', pfad).catch(fehler);
 
@@ -196,11 +253,12 @@
       const m = e.target.dataset && e.target.dataset.m; if (!m) return;
       $('#dlg').close();
       try {
-        await speichern();
-        if (m === 'unter') { const p = await api('speichern-unter', plan); if (p) { pfad = p; $('#pfad').textContent = p; toast('Gespeichert unter ' + p); } }
+        if (m === 'sperren') return await sperrenJetzt();
+        // „Speicherort ändern“ geht auch, wenn am bisherigen Ort nicht gespeichert werden kann
+        if (!(await speichern()) && m !== 'unter') throw new Error('Deine letzten Änderungen sind noch nicht gespeichert. Bitte zuerst speichern (siehe Hinweis oben).');
+        if (m === 'unter') { const p = await api('speichern-unter', plan); if (p) { speicherstandZuruecksetzen(); pfad = p; $('#pfad').textContent = p; toast('Gespeichert unter ' + p); } }
         if (m === 'oeffnen') $('#btnAndereDatei').click();
         if (m === 'neu') $('#btnNeueDatei').click();
-        if (m === 'sperren') await sperrenJetzt();
         if (m === 'pw') passwortAendern();
         if (m === 'zf') zweiFaktor();
       } catch (err) { fehler(err); }
@@ -323,6 +381,7 @@
     if (o === 'dst') return plan.dienststelle;
     if (o === 'lk') return plan.lehrkraefte.find((x) => x.id === id);
     if (o === 'a1e') return f.a1.einsatz;
+    if (o === 'rate') return f.raten.find((x) => x.id === id);
     if (o === 'zi') return f.zimmer.find((x) => x.id === id);
     return null;
   }
@@ -413,10 +472,11 @@
           <div class="kennz">
             <div><b>${erl}/${f.checkliste.length}</b><span>Schritte erledigt</span></div>
             <div><b>${tn}</b><span>Teilnehmende</span></div>
-            <div><b>${A.euro(erg.kasse)}</b><span>Kassenstand</span></div>
+            <div><b>${A.euro(erg.kasse - erg.summeUeberwiesen)}</b><span>Kassenstand</span></div>
           </div>
           <div class="balken"><div style="width:${f.checkliste.length ? Math.round(100 * erl / f.checkliste.length) : 0}%"></div></div>
           ${(() => { const g = A.teilnehmende(f).filter((s) => geburtstagAufFahrt(s.geburtsdatum, f)); return g.length ? `<h2 style="margin-top:14px">🎂 Geburtstage auf der Fahrt</h2><ul class="naechste">${g.map((s) => { const d = geburtstagAufFahrt(s.geburtsdatum, f); return `<li>${esc(name(s))} <span class="muted">· ${P.dat(d)}, wird ${Number(d.slice(0, 4)) - Number(s.geburtsdatum.slice(0, 4))}</span></li>`; }).join('')}</ul>` : ''; })()}
+          ${(() => { const st = A.zahlungsstand(f, heuteIso()); return st.anzahlUeberfaellig ? `<div class="hinweisbox klein">${st.anzahlUeberfaellig} SuS mit überfälliger Zahlung (${A.euro(st.summeUeberfaellig)}), siehe Abrechnung.</div>` : ''; })()}
           ${naechste.length ? `<h2 style="margin-top:14px">Als Nächstes</h2><ul class="naechste">${naechste.map((c) => `<li>${esc(c.text)}${c.faellig ? ` <span class="muted">· bis ${P.dat(c.faellig)}</span>` : ''}</li>`).join('')}</ul>` : '<p class="ok-box">Alle Schritte erledigt.</p>'}
         </div>
       </div>
@@ -705,6 +765,7 @@
       <td class="z"><b>${A.euro(z.kostenCent)}</b></td>
       <td class="z ${z.rueckzahlungCent < 0 ? 'neg' : 'pos'}">${z.rueckzahlungCent >= 0 ? A.euro(z.rueckzahlungCent) : ''}</td>
       <td class="z neg">${z.rueckzahlungCent < 0 ? A.euro(-z.rueckzahlungCent) : ''}</td>
+      ${rueckZelle(z)}
       <td class="cb" data-obj="sus" data-id="${esc(z.schueler.id)}"><input type="checkbox" data-f="amt" data-fk="s-amt-${esc(z.schueler.id)}" ${z.schueler.amt ? 'checked' : ''} title="Kosten trägt ein Amt (z. B. Bildung und Teilhabe): Rückzahlung an das Amt statt aufs Konto"></td>
       ${z.schueler.amt ? `<td colspan="2" data-obj="sus" data-id="${esc(z.schueler.id)}"><input data-f="amtName" data-fk="s-amtn-${esc(z.schueler.id)}" value="${esc(z.schueler.amtName || '')}" placeholder="zuständiges Amt, z. B. Jobcenter …" style="width:100%"></td>` : `<td data-obj="sus" data-id="${esc(z.schueler.id)}"><input class="iban ${z.schueler.iban && !A.ibanOk(z.schueler.iban) ? 'fehler' : ''}" data-f="iban" data-fk="s-iban-${esc(z.schueler.id)}" value="${esc(z.schueler.iban || '')}" placeholder="DE.." title="${z.schueler.iban && !A.ibanOk(z.schueler.iban) ? 'IBAN ungültig (Prüfziffer)' : 'IBAN für die Rückzahlung'}" spellcheck="false"></td>
       <td data-obj="sus" data-id="${esc(z.schueler.id)}"><input data-f="kontoinhaber" data-fk="s-ki-${esc(z.schueler.id)}" value="${esc(z.schueler.kontoinhaber || '')}" placeholder="falls abweichend"></td>`}</tr>`).join('');
@@ -713,10 +774,11 @@
       <div class="kennz">
         <div><b>${A.euro(erg.summeEinzahlungen)}</b><span>Einzahlungen</span></div>
         <div><b>${A.euro(erg.summeRechnungen)}</b><span>Rechnungen</span></div>
-        <div><b>${A.euro(erg.kasse)}</b><span>Kassenstand aktuell</span></div>
+        <div><b>${A.euro(erg.kasse - erg.summeUeberwiesen)}</b><span>Kassenstand aktuell</span></div>
         ${geplant.length ? `<div><b>${A.euro(erg.summeGeplant)}</b><span>Geplante Ausgaben</span></div>
-        <div><b>${A.euro(erg.kasseErwartet)}</b><span>Kassenstand voraussichtlich</span></div>` : ''}
+        <div><b>${A.euro(erg.kasseErwartet - erg.summeUeberwiesen)}</b><span>Kassenstand voraussichtlich</span></div>` : ''}
         <div><b>${A.euro(erg.summeRueckzahlung)}</b><span>Rückzahlungen${geplant.length ? ' voraussichtl.' : ''}</span></div>
+        ${erg.summeUeberwiesen ? `<div><b>${A.euro(erg.summeUeberwiesen)}</b><span>davon überwiesen</span></div>` : ''}
         <div><b>${A.euro(erg.summeNachzahlung)}</b><span>Nachzahlungen</span></div>
         <div><b>${A.euro(erg.rest)}</b><span>Rest in der Kasse</span></div>
       </div>
@@ -738,12 +800,72 @@
         <table class="edit"><thead><tr><th>Datum</th><th>Schüler/in</th><th class="z">Betrag €</th><th>Notiz</th><th></th></tr></thead><tbody>${ein}</tbody></table>
         <p class="muted small">Summe: <b>${A.euro(erg.summeEinzahlungen)}</b></p>
       </div>
+      ${zahlungen(f)}
     <div class="card">
-      <h2>Kosten und Rückzahlung je Schüler/in${geplant.length ? ' <span class="muted small">(voraussichtlich, inkl. geplanter Ausgaben)</span>' : ''}</h2>
+      <div class="toolbar"><h2 style="margin:0">Kosten und Rückzahlung je Schüler/in${geplant.length ? ' <span class="muted small">(voraussichtlich, inkl. geplanter Ausgaben)</span>' : ''}</h2><div class="spacer"></div>
+        ${erg.liste.some((z) => A.offeneRueckzahlung(z) > 0) ? '<button data-a="rueckAlle">Als überwiesen markieren …</button>' : ''}</div>
       ${erg.hinweise.map((h) => `<div class="hinweisbox klein">${esc(h)}</div>`).join('')}
       <p class="muted small">Ausgezahlt wird der größtmögliche Betrag: Jede Rückzahlung ist auf ganze Cent abgerundet, in der Kasse bleiben höchstens ${Math.max(erg.personen - 1, 0)} Cent (${erg.personen} Personen).</p>
-      ${erg.liste.length ? `<table class="erg"><thead><tr><th>Name</th><th class="z">eingezahlt</th><th class="z">Anteil gemeinsam</th><th class="z">Einzelkosten</th>${indivPosten.map((r) => `<th class="z" title="eigener Betrag je SuS">${esc(r.titel || 'Posten')}${r.geplant ? ' (geplant)' : ''}</th>`).join('')}<th class="z">Gesamtkosten</th><th class="z">Rückzahlung</th><th class="z">Nachzahlung</th><th class="cb" title="Kosten trägt ein Amt">Amt</th><th>IBAN bzw. Amt</th><th>Kontoinhaber/in</th></tr></thead><tbody>${ergZeilen}</tbody></table>` : '<p class="muted">Noch keine Teilnehmenden („fährt mit“) oder Einzahlungen.</p>'}
+      ${erg.liste.length ? `<table class="erg"><thead><tr><th>Name</th><th class="z">eingezahlt</th><th class="z">Anteil gemeinsam</th><th class="z">Einzelkosten</th>${indivPosten.map((r) => `<th class="z" title="eigener Betrag je SuS">${esc(r.titel || 'Posten')}${r.geplant ? ' (geplant)' : ''}</th>`).join('')}<th class="z">Gesamtkosten</th><th class="z">Rückzahlung</th><th class="z">Nachzahlung</th><th title="Rückzahlung überwiesen am">überwiesen</th><th class="cb" title="Kosten trägt ein Amt">Amt</th><th>IBAN bzw. Amt</th><th>Kontoinhaber/in</th></tr></thead><tbody>${ergZeilen}</tbody></table>` : '<p class="muted">Noch keine Teilnehmenden („fährt mit“) oder Einzahlungen.</p>'}
     </div>`;
+  }
+
+  // ---------- Raten und Zahlungsstand ----------
+  let nurOffene = false;
+  function zahlungen(f) {
+    const heute = heuteIso();
+    const st = A.zahlungsstand(f, heute);
+    const raten = st.raten.map((x) => `<tr data-obj="rate" data-id="${esc(x.id)}">
+      <td>${inp(x, 'titel', 'ra-t-' + x.id, 'placeholder="z. B. Anzahlung"')}</td>
+      <td class="z"><input data-f="betragCent" data-typ="cent" data-fk="ra-b-${esc(x.id)}" value="${A.euro(x.betragCent, true)}"></td>
+      <td><input type="date" data-f="faellig" data-fk="ra-f-${esc(x.id)}" value="${esc(x.faellig)}"></td>
+      <td><button class="mini" data-a="rateLoeschen" title="löschen">✕</button></td></tr>`).join('');
+    const liste = st.liste.filter((z) => !nurOffene || z.offenCent > 0).sort((a, b) => sortName(a.schueler, b.schueler));
+    const zeilen = liste.map((z) => `<tr><td>${esc(name(z.schueler))}${z.schueler.amt ? ' <span class="muted small">(Amt)</span>' : ''}</td>
+      ${z.raten.map((c, i) => `<td class="z ${c <= 0 ? 'pos' : st.raten[i].faellig && st.raten[i].faellig < heute ? 'neg' : 'muted'}">${c <= 0 ? '✓' : A.euro(c)}</td>`).join('')}
+      <td class="z">${A.euro(z.einzahlungCent)}</td><td class="z">${z.offenCent > 0 ? A.euro(z.offenCent) : ''}</td>
+      <td class="z neg">${z.ueberfaelligCent > 0 ? A.euro(z.ueberfaelligCent) : ''}</td></tr>`).join('');
+    return `<div class="card">
+      <div class="toolbar"><h2 style="margin:0">Raten und Zahlungsstand</h2><div class="spacer"></div><button data-a="rateNeu" class="primary">+ Rate</button></div>
+      ${st.raten.length ? `<table class="edit"><thead><tr><th>Rate</th><th class="z">Betrag je SuS €</th><th>fällig bis</th><th></th></tr></thead><tbody>${raten}</tbody></table>
+      <div class="toolbar" style="margin-top:12px"><span>${st.anzahlUeberfaellig ? `<b class="warn">${st.anzahlUeberfaellig} SuS überfällig</b> (${A.euro(st.summeUeberfaellig)})` : 'Keine überfälligen Zahlungen.'} <span class="muted">· insgesamt offen: ${A.euro(st.summeOffen)}</span></span><div class="spacer"></div>
+        <label class="check"><input type="checkbox" id="nurOffene" ${nurOffene ? 'checked' : ''}> nur offene zeigen</label></div>
+      ${zeilen ? `<table class="erg"><thead><tr><th>Name</th>${st.raten.map((x) => `<th class="z">${esc(x.titel || 'Rate')}${x.faellig ? `<br><span class="muted small">${P.dat(x.faellig)}</span>` : ''}</th>`).join('')}<th class="z">eingezahlt</th><th class="z">offen</th><th class="z">überfällig</th></tr></thead><tbody>${zeilen}</tbody></table>` : `<p class="muted">${st.liste.length ? 'Alle haben gezahlt.' : 'Noch keine Teilnehmenden („fährt mit“).'}</p>`}
+      <p class="muted small">Einzahlungen werden der Reihe nach auf die Raten angerechnet (frühestes Datum zuerst). Berücksichtigt werden alle mit „fährt mit“. Die Raten ändern nichts an Kosten und Rückzahlung.</p>`
+    : '<p class="muted small">Trage hier ein, was jede Person bis wann zahlen soll (z. B. Anzahlung und Restzahlung). Dann siehst du sofort, wer noch nicht gezahlt hat.</p>'}
+    </div>`;
+  }
+
+  // ---------- Rückzahlung überwiesen ----------
+  function rueckZelle(z) {
+    const s = z.schueler, offen = A.offeneRueckzahlung(z), gezahlt = s.rueckCent || 0;
+    if (z.rueckzahlungCent <= 0 && !gezahlt) return '<td></td>';
+    const zuViel = gezahlt - Math.max(z.rueckzahlungCent, 0);
+    return `<td class="rueck" data-obj="sus" data-id="${esc(s.id)}"><input type="checkbox" data-rueck="${esc(s.id)}" data-fk="s-rz-${esc(s.id)}" ${gezahlt && !offen ? 'checked' : ''} title="Rückzahlung ist überwiesen">
+      ${gezahlt ? `<input type="date" data-f="rueckDatum" data-fk="s-rd-${esc(s.id)}" value="${esc(s.rueckDatum)}" title="überwiesen am">` : ''}
+      ${gezahlt && offen ? `<div class="warn small">${A.euro(gezahlt)} überwiesen, noch ${A.euro(offen)} offen</div>` : ''}${zuViel > 0 ? `<div class="warn small">${A.euro(zuViel)} zu viel überwiesen</div>` : ''}</td>`;
+  }
+  const rueckMarkieren = (z, datum) => { z.schueler.rueckCent = z.rueckzahlungCent; z.schueler.rueckDatum = datum; };
+  $('#main').addEventListener('change', (e) => {
+    if (e.target.id === 'nurOffene') { nurOffene = e.target.checked; render(); return; }
+    const id = e.target.dataset.rueck; if (!id) return;
+    const z = A.berechne(fahrt()).liste.find((x) => x.schueler.id === id); if (!z) return;
+    if (e.target.checked) rueckMarkieren(z, heuteIso());
+    else { delete z.schueler.rueckCent; delete z.schueler.rueckDatum; }
+    geaendert(); render();
+  });
+  function rueckAlle() {
+    const offen = A.berechne(fahrt()).liste.filter((z) => A.offeneRueckzahlung(z) > 0);
+    const bereit = offen.filter((z) => z.schueler.amt || A.ibanOk(z.schueler.iban || ''));
+    if (!bereit.length) throw new Error(offen.length ? 'Bei allen offenen Rückzahlungen fehlt eine gültige IBAN.' : 'Es sind keine Rückzahlungen offen.');
+    dialog('Rückzahlungen als überwiesen markieren', `
+      <p>${bereit.length} Rückzahlungen, zusammen <b>${A.euro(bereit.reduce((a, z) => a + A.offeneRueckzahlung(z), 0))}</b>.</p>
+      ${offen.length > bereit.length ? `<p class="muted small">${offen.length - bereit.length} ohne gültige IBAN bleiben offen.</p>` : ''}
+      <label>Überwiesen am <input name="datum" type="date" value="${heuteIso()}"></label>`,
+    [['Abbrechen'], ['Markieren', 'primary', (d) => {
+      for (const z of bereit) rueckMarkieren(z, d.datum || heuteIso());
+      geaendert(); render(); toast(`${bereit.length} Rückzahlungen als überwiesen markiert.`);
+    }]]);
   }
 
   async function einAlle() {
@@ -854,7 +976,7 @@
       ${ski ? zeile('pdfSki', 'Teilnehmerdaten für den Skiverleih', 'Sportart, Können, Größe, Gewicht, Schuhgröße, Kopfumfang, Leihmaterial (mit Summen).', ohneSki ? `${ohneSki} mit unvollständigen Skidaten.` : '') : ''}
       ${ski ? vorlageZeile('ski', 'Excel-Liste für den Skiverleih', 'Füllt die Excel-Vorlage des Verleihs (Name, Vorname, Gewicht, Größe, Können L/A/S, Alter, Material AC/SB, Schuhgröße, Helm).', ohneSki ? `${ohneSki} mit unvollständigen Skidaten.` : '') : ''}
       ${vorlageZeile('tn', 'Teilnehmerliste des Veranstalters (Excel)', 'Füllt z. B. die Klühspies-Vorlage: Kopfdaten (Schule, Fahrtleitung, Unterkunft, Skipässe, Vorgangsnummer), Begleitpersonen und SuS mit Geschlecht und Geburtsdatum.', [ohneGeb ? `${ohneGeb} SuS ohne Geburtsdatum.` : '', begleitPersonen(f).length ? '' : 'Keine Begleitpersonen (Reiter A1-Bescheinigung bzw. Feld „Begleitpersonen“).'].filter(Boolean).join(' '))}
-      <div class="io"><div><b>Rückzahlungsliste (Excel oder CSV)</b><div class="muted small">Schüler/in, IBAN, Kontoinhaber/in, Rückzahlungsbetrag und Verwendungszweck – alle mit Rückzahlung, z. B. für Sammelüberweisungen. Wer über ein Amt läuft, steht mit dem Amt in der Liste.</div></div><div style="display:flex;gap:6px"><button class="primary" data-a="rueckXlsx" ${tn.length ? '' : 'disabled'}>Excel …</button><button data-a="rueckCsv" ${tn.length ? '' : 'disabled'}>CSV …</button></div></div>
+      <div class="io"><div><b>Rückzahlungsliste (Excel oder CSV)</b><div class="muted small">Schüler/in, IBAN, Kontoinhaber/in, Rückzahlungsbetrag und Verwendungszweck – alle mit offener Rückzahlung, z. B. für Sammelüberweisungen. Was in der Abrechnung als überwiesen markiert ist, fehlt hier. Wer über ein Amt läuft, steht mit dem Amt in der Liste.</div></div><div style="display:flex;gap:6px"><button class="primary" data-a="rueckXlsx" ${tn.length ? '' : 'disabled'}>Excel …</button><button data-a="rueckCsv" ${tn.length ? '' : 'disabled'}>CSV …</button></div></div>
       <div class="io"><div><b>Abrechnungsbrief an die Eltern</b><div class="muted small">Je Schüler/in eine Seite: Kostenaufstellung, eingezahlter Betrag, Rück- oder Nachzahlung. Text passt sich an: Überweisung auf die hinterlegte IBAN, Bitte um Bankverbindung, Amt oder Nachzahlung aufs Schulkonto.</div></div><button class="primary" data-a="elternbrief" ${tn.length ? '' : 'disabled'}>PDF …</button></div>
       <div class="io"><div><b>Genehmigungsschreiben der Schulleitung</b><div class="muted small">Schreiben „Genehmigung der ${esc(f.name)} zur Vorlage beim Skigebiet/Veranstalter“ mit Klassen, Zeitraum, Ziel, Unterkunft und Betreuern, Feld für Unterschrift und Stempel.</div></div><button class="primary" data-a="genehmigung">PDF …</button></div>
       ${ski ? `<div class="io"><div><b>Teilnehmerliste nach Sportart</b><div class="muted small">Name, Klasse, Können und Notizspalte, z. B. für die Einteilung in Ski- und Snowboardgruppen. Ski: ${tn.filter((s) => s.sportart === 'Ski').length}, Snowboard: ${tn.filter((s) => s.sportart === 'Snowboard').length}${tn.filter((s) => !s.sportart).length ? `, ohne Angabe: ${tn.filter((s) => !s.sportart).length}` : ''}.</div></div>
@@ -962,13 +1084,13 @@
   async function rueckCsv(alsExcel) {
     const f = fahrt();
     const erg = A.berechne(f);
-    const liste = [...erg.liste].filter((z) => z.rueckzahlungCent > 0).sort((a, b) => sortName(a.schueler, b.schueler));
-    if (!liste.length) throw new Error('Es gibt keine Rückzahlungen.');
+    const liste = [...erg.liste].filter((z) => A.offeneRueckzahlung(z) > 0).sort((a, b) => sortName(a.schueler, b.schueler));
+    if (!liste.length) throw new Error('Es gibt keine offenen Rückzahlungen.');
     const kopf = ['Nachname', 'Vorname', 'IBAN', 'Kontoinhaber', 'Rückzahlung', 'Verwendungszweck', 'Amt'];
-    const zeilen = liste.map((z) => { const s = z.schueler; return [s.nachname, s.vorname, s.amt ? '' : A.ibanFormat(s.iban || ''), s.amt ? '' : (s.kontoinhaber || ''), A.euro(z.rueckzahlungCent, true), `Rückzahlung ${f.name} ${s.vorname} ${s.nachname}`.trim(), s.amt ? (s.amtName || 'Amt') : '']; });
+    const zeilen = liste.map((z) => { const s = z.schueler; return [s.nachname, s.vorname, s.amt ? '' : A.ibanFormat(s.iban || ''), s.amt ? '' : (s.kontoinhaber || ''), A.euro(A.offeneRueckzahlung(z), true), `Rückzahlung ${f.name} ${s.vorname} ${s.nachname}`.trim(), s.amt ? (s.amtName || 'Amt') : '']; });
     const ohne = liste.filter((z) => !z.schueler.amt && !A.ibanOk(z.schueler.iban || '')).length;
     if (alsExcel) {
-      const daten = liste.map((z, i) => { const s = z.schueler; return [s.nachname, s.vorname, zeilen[i][2], zeilen[i][3], z.rueckzahlungCent / 100, zeilen[i][5], zeilen[i][6]]; });
+      const daten = liste.map((z, i) => { const s = z.schueler; return [s.nachname, s.vorname, zeilen[i][2], zeilen[i][3], A.offeneRueckzahlung(z) / 100, zeilen[i][5], zeilen[i][6]]; });
       const datei = await api('export-xlsx', 'Rückzahlungen', [kopf, ...daten], dateiname('Rückzahlungen'), await verschl('Rückzahlungsliste (Excel)'));
       if (datei) { gespeichertToast(`Excel (${liste.length} Rückzahlungen${ohne ? `, ${ohne} ohne gültige IBAN` : ''})`); api('show-file', datei).catch(() => {}); }
       return;
@@ -984,7 +1106,7 @@
     const f = fahrt();
     const h = new Date();
     const heute = `${String(h.getDate()).padStart(2, '0')}.${String(h.getMonth() + 1).padStart(2, '0')}.${h.getFullYear()}`;
-    const g = { titel: `Abrechnung ${f.name}`, gemeinsam: 'Reisekosten inkl. Hin- und Rückfahrt, Übernachtungen mit Vollverpflegung, Skibus, Skipass, Reiserücktrittversicherung, Müllgebühren', schluss: `Wenn Sie Fragen zur Abrechnung haben, schreiben Sie mir gern eine Mail${plan.lehrkraftEmail ? ` (${plan.lehrkraftEmail})` : ''}.`, ...(f.elternbrief || {}) };
+    const g = { titel: `Abrechnung ${f.name}`, gemeinsam: (V.FAHRTARTEN[f.art] || {}).ski ? 'Reisekosten inkl. Hin- und Rückfahrt, Übernachtungen mit Vollverpflegung, Skibus, Skipass, Reiserücktrittversicherung, Müllgebühren' : 'Reisekosten inkl. Hin- und Rückfahrt, Übernachtungen, Verpflegung und Programm', schluss: `Wenn Sie Fragen zur Abrechnung haben, schreiben Sie mir gern eine Mail${plan.lehrkraftEmail ? ` (${plan.lehrkraftEmail})` : ''}.`, ...(f.elternbrief || {}) };
     const geplant = f.rechnungen.some((r) => r.geplant);
     dialog('Abrechnungsbrief an die Eltern', `
       <label>Überschrift <input name="titel" value="${esc(g.titel)}"></label>
@@ -999,7 +1121,7 @@
       const erg = A.berechne(f);
       const briefe = [...erg.liste].filter((z) => z.schueler.teilnahme === 'ja' || z.einzahlungCent).sort((a, b) => sortName(a.schueler, b.schueler)).map((z) => {
         const extra = f.rechnungen.filter((r) => r.fuer && r.fuer !== 'alle').map((r) => ({ titel: r.titel || 'Einzelposten', cent: Math.round((r.gutschrift ? -1 : 1) * anteilVon(r, z.schueler, f)) })).filter((p) => p.cent);
-        const posten = [{ titel: x.gemeinsam, cent: z.kostenCent - extra.reduce((a, p) => a + p.cent, 0) }, ...extra];
+        const posten = [{ titel: x.gemeinsam, cent: z.kostenCent - extra.reduce((a, p) => a + p.cent, 0) }, ...extra].filter((p) => p.cent || z.schueler.teilnahme === 'ja');
         return { schueler: z.schueler, posten, kostenCent: z.kostenCent, einzahlungCent: z.einzahlungCent, rueckzahlungCent: z.rueckzahlungCent };
       });
       const datei = await api('export-pdf', P.elternbriefe(plan, f, briefe, { ...x, vorlaeufig: geplant }, A), dateiname('Abrechnung Eltern'), await verschl('Abrechnungsbriefe an die Eltern'));
@@ -1183,6 +1305,9 @@
       });
     },
     alleJa: () => { fahrt().schueler.forEach((s) => { if (s.teilnahme === 'offen') s.teilnahme = 'ja'; }); geaendert(); render(); },
+    rueckAlle: () => rueckAlle(),
+    rateNeu: () => { const x = { id: V.neueId('ra'), titel: '', betragCent: 0, faellig: '' }; fahrt().raten.push(x); geaendert(); render(); const el = document.querySelector(`[data-fk="ra-t-${CSS.escape(x.id)}"]`); if (el) el.focus(); },
+    rateLoeschen: (b, x) => bestaetige('Rate löschen', `„${esc(x.titel || 'Rate')}“ löschen? Einzahlungen bleiben erhalten.`, 'Löschen', () => { fahrt().raten.splice(fahrt().raten.indexOf(x), 1); geaendert(); render(); }),
     einNeu: () => { fahrt().einzahlungen.push({ id: V.neueId('e'), schuelerId: '', betragCent: 0, datum: heuteIso(), notiz: '' }); geaendert(); render(); },
     einAlle: () => einAlle(),
     einLoeschen: (b, x) => { fahrt().einzahlungen.splice(fahrt().einzahlungen.indexOf(x), 1); geaendert(); render(); },
