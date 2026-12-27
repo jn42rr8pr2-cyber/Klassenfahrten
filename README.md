@@ -10,7 +10,7 @@ Weitere Fahrtarten kommen als eigene Reiter dazu (Vorlage in `src/vorlagen.js`, 
 - **A1-Bescheinigung** (nur Auslandsfahrten): füllt das amtliche Formular „Anzeige zur Entsendung“ des DLZP SH (EU/EWR/Schweiz, Stand 06/2026, `vorlagen/A1-EU.pdf`) je Lehrkraft/Begleitperson aus. Dienststelle und Personen werden einmal für alle Fahrten gespeichert.
 - **PDF-Export**: Teilnehmerliste für die Schulleitung (Stempel/Unterschrift), Teilnehmerdaten für die Reiseversicherung, für den Skiverleih (quer, mit Summen), Teilnehmerliste nach Sportart (Ski/Snowboard), Zimmeraufteilung, Abrechnung.
 
-Installer: GitHub → Actions → „Installer bauen“ → Run workflow. Installer erscheinen nach Freigabe unter Releases.
+Installer: GitHub → Actions → „Installer bauen“ → Run workflow. Windows und Mac werden getrennt gebaut und freigegeben und erscheinen danach unabhängig voneinander unter Releases. Fehlende Installer baut GitHub etwa alle 30 Minuten von selbst nach (`nachbauen.yml`), veröffentlicht wird weiterhin erst nach Freigabe.
 
 Entwicklung: `npm install`, `npm start`, `npm test`, `npm run test:app` (echte App: Speichern, Sperren, Schließen, Konflikte). Beide Testläufe starten bei jedem Pull Request automatisch.
 
