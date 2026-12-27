@@ -1,6 +1,6 @@
 {
   "name": "klassenfahrten",
-  "version": "0.5.0",
+  "version": "0.5.1",
   "description": "Klassenfahrten planen (Schneefahrt): Checkliste, Teilnehmende, Abrechnung, PDF-Listen",
   "main": "main.js",
   "scripts": {
@@ -52,7 +52,7 @@
       "oneClick": false,
       "allowToChangeInstallationDirectory": true
     },
-    "copyright": "© 2026 Felix Bartels · erstellt mit Claude Opus 5.5",
+    "copyright": "© 2026 Felix Bartels · erstellt mit Claude Opus 5.6",
     "directories": {
       "buildResources": "build"
     }
