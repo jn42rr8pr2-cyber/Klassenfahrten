@@ -18,7 +18,7 @@ function createWindow() {
   win.setMenuBarVisibility(false);
   win.loadFile(path.join(__dirname, 'renderer', 'index.html'));
 }
-app.setAboutPanelOptions({ copyright: 'Felix Bartels · erstellt mit Claude Opus 5.5' });
+app.setAboutPanelOptions({ copyright: 'Felix Bartels · erstellt mit Claude Opus 5.6' });
 app.whenReady().then(() => {
   // Datenschutz: keinerlei Netzwerkzugriffe (nur lokale Dateien und data:-URLs für den PDF-Druck).
   session.defaultSession.webRequest.onBeforeRequest((d, cb) => cb({ cancel: !/^(file|data|devtools|blob):/i.test(d.url) }));
